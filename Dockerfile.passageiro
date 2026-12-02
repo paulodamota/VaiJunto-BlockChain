@@ -1,12 +1,14 @@
 FROM golang:1.27-alpine AS builder
 WORKDIR /app
 
-COPY go.mod .
-COPY go.sum .
+COPY go.mod go.sum ./
+RUN go mod download
+
 COPY shared/ ./shared/
+COPY blockchain/ ./blockchain/
 COPY cmd/passageiro/ ./cmd/passageiro/
 
-RUN go build -o passageiro_bin ./cmd/passageiro/
+RUN CGO_ENABLED=0 go build -o passageiro_bin ./cmd/passageiro/
 
 FROM alpine:latest
 WORKDIR /app

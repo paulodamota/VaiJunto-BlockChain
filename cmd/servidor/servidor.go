@@ -58,6 +58,9 @@ func main() {
 	//configura para salvar os logs em arquivos (antes do WAL para que o recovery seja registrado)
 	ConfigurarLogs()
 
+	//inicializa integracao com o no Geth local da empresa (se GETH_RPC_URL estiver configurada)
+	InicializarBlockchain()
+
 	//inicializa o log de transações (WAL) e recupera transações pendentes do crash anterior
 	InicializarWAL()
 	RecuperarWAL()

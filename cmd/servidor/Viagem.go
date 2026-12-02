@@ -36,16 +36,17 @@ armazena tambem os ids de reservas de passageiros que usam esse trecho,
 permitindo facil rastreabilidade
 */
 type Trecho struct {
-	ViagemID  string //id da viagem de motorista ao qual esse trecho pertence
-	ID        string
-	Motorista string
-	Origem    string
-	Destino   string
-	Vagas     int
-	Preco     float64
-	Data      string
-	Horario   string
-	Servidor  int
+	ViagemID        string //id da viagem de motorista ao qual esse trecho pertence
+	ID              string
+	Motorista       string
+	MotoristaWallet string // Endereco Ethereum do motorista dono do trecho
+	Origem          string
+	Destino         string
+	Vagas           int
+	Preco           float64
+	Data            string
+	Horario         string
+	Servidor        int
 
 	// viagens de passageiros que usam esse trecho
 	ReservasAssociadasIDS []ReservaChave //ids das viagens associadas
@@ -62,6 +63,7 @@ func (t *Trecho) ToTrechoData() TrechoData {
 	return TrechoData{
 		ViagemID:             t.ViagemID,
 		Motorista:            t.Motorista,
+		MotoristaWallet:      t.MotoristaWallet,
 		ID:                   t.ID,
 		Origem:               t.Origem,
 		Destino:              t.Destino,
@@ -84,16 +86,21 @@ func ToTrecho(t *TrechoData, novoID bool) Trecho {
 	} else {
 		id = t.ID
 	}
+	wallet := t.MotoristaWallet
+	if wallet == "" {
+		wallet = obterWalletUsuario(t.Motorista, true)
+	}
 	return Trecho{
-		ID:        id,
-		Motorista: t.Motorista,
-		Origem:    t.Origem,
-		Destino:   t.Destino,
-		Vagas:     t.Vagas,
-		Preco:     t.Preco,
-		Data:      t.Data,
-		Horario:   t.Horario,
-		Servidor:  cfg.ServidorID, //atribui aqui o identificador unico do servidor a cada trecho criado
+		ID:              id,
+		Motorista:       t.Motorista,
+		MotoristaWallet: wallet,
+		Origem:          t.Origem,
+		Destino:         t.Destino,
+		Vagas:           t.Vagas,
+		Preco:           t.Preco,
+		Data:            t.Data,
+		Horario:         t.Horario,
+		Servidor:        cfg.ServidorID, //atribui aqui o identificador unico do servidor a cada trecho criado
 		//permitindo identificar a qual servidor o trecho pertence, mesmo nos
 		// cadastro de reservas de outros servidores
 	}

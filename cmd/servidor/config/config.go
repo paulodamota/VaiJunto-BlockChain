@@ -38,6 +38,11 @@ type Config struct {
 	PortaTCP   string
 	PortaHTTP  string
 
+	// Integracao blockchain (Problema 3)
+	GethRPCURL    string
+	ContractsFile string
+	NodesFile     string
+
 	urls      []string
 	enderecos [3]string
 }
@@ -49,10 +54,22 @@ func LerConfig() (*Config, error) {
 		return nil, fmt.Errorf("variável 'servidor' inválida ou não especificada (use 1, 2 ou 3)")
 	}
 
+	contractsFile := strings.TrimSpace(os.Getenv("CONTRACTS_FILE"))
+	if contractsFile == "" {
+		contractsFile = "blockchain/network/contracts.json"
+	}
+	nodesFile := strings.TrimSpace(os.Getenv("NODES_FILE"))
+	if nodesFile == "" {
+		nodesFile = "blockchain/network/nodes.json"
+	}
+
 	c := &Config{
-		ServidorID: id,
-		PortaTCP:   portas[id][0],
-		PortaHTTP:  portas[id][1],
+		ServidorID:    id,
+		PortaTCP:      portas[id][0],
+		PortaHTTP:     portas[id][1],
+		GethRPCURL:    strings.TrimSpace(os.Getenv("GETH_RPC_URL")),
+		ContractsFile: contractsFile,
+		NodesFile:     nodesFile,
 	}
 
 	for i := 0; i < 3; i++ {

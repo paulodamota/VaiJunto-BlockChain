@@ -51,13 +51,78 @@ func PassageiroConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 			{
 				log.Printf("Solicitação de remoção de reserva de id: %s , pelo passageiro %s", req.ID, user)
 
+				var txHash string
+				if clienteBC != nil && req.RawTx != "" {
+					var errTx error
+					txHash, errTx = submeterRawTxAutenticada(user, false, req.RawTx)
+					if errTx != nil {
+						res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Cancelamento rejeitado na blockchain: %v", errTx)}
+						break
+					}
+					log.Printf("[BLOCKCHAIN] Cancelamento on-chain confirmado (tx=%s)", txHash)
+				}
+
 				ok, msg := RemoverReserva2PC(user, req.ID)
 				if !ok {
-					res = Resposta{Status: "FALHA", Message: msg}
+					res = Resposta{Status: "FALHA", Message: msg, TxHash: txHash}
 					break
 				}
-				res = Resposta{Status: "SUCESSO", Message: msg}
+				res = Resposta{Status: "SUCESSO", Message: msg, TxHash: txHash}
 			}
+
+		case "GET_BLOCKCHAIN_PARAMS":
+			res = handleGetBlockchainParams(user, false)
+
+		case "CONSULTAR_SALDO":
+			res = handleConsultarSaldo(user, false)
+
+		case "RECARREGAR_CREDITOS":
+			res = handleRecarregarCreditos(user, req.Valor)
+
+		case "CONCLUIR_VIAGEM":
+			{
+				txHash, errTx := submeterRawTxAutenticada(user, false, req.RawTx)
+				if errTx != nil {
+					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Falha ao concluir viagem na blockchain: %v", errTx)}
+				} else {
+					res = Resposta{
+						Status:  "SUCESSO",
+						Message: "Viagem concluida! Creditos liberados atomicamente aos motoristas.",
+						TxHash:  txHash,
+					}
+				}
+			}
+
+		case "AVALIAR_USUARIO":
+			{
+				txHash, errTx := submeterRawTxAutenticada(user, false, req.RawTx)
+				if errTx != nil {
+					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Avaliacao rejeitada na blockchain: %v", errTx)}
+				} else {
+					res = Resposta{
+						Status:  "SUCESSO",
+						Message: "Avaliacao registrada de forma publica e imutavel na blockchain!",
+						TxHash:  txHash,
+					}
+				}
+			}
+
+		case "DENUNCIAR_USUARIO":
+			{
+				txHash, errTx := submeterRawTxAutenticada(user, false, req.RawTx)
+				if errTx != nil {
+					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Denuncia rejeitada na blockchain: %v", errTx)}
+				} else {
+					res = Resposta{
+						Status:  "SUCESSO",
+						Message: "Denuncia registrada de forma publica e permanente na blockchain!",
+						TxHash:  txHash,
+					}
+				}
+			}
+
+		case "CONSULTAR_REPUTACAO":
+			res = handleConsultarReputacao(req.AlvoWallet)
 
 		case "LISTAR_RESERVAS":
 			{
@@ -159,10 +224,22 @@ func loopEscolhareserva(itinerarios []*ViagemData, user string, encoder *json.En
 
 		//++++++++++constroi e envia a resposta+++++++
 		trecho_preparado = *i
+		trecho_preparado.ID = transacaoID
 		*res = Resposta{
-			Status:  "SUCESSO",
-			Message: "Busca de rota realizada com sucesso",
-			Viagens: []ViagemData{trecho_preparado},
+			Status:      "SUCESSO",
+			Message:     "Busca de rota realizada com sucesso",
+			Viagens:     []ViagemData{trecho_preparado},
+			TransacaoID: transacaoID,
+		}
+		if clienteBC != nil {
+			params := handleGetBlockchainParams(user, false)
+			if params.Status == "SUCESSO" {
+				res.ChainID = params.ChainID
+				res.EscrowAddr = params.EscrowAddr
+				res.ReputacaoAddr = params.ReputacaoAddr
+				res.Nonce = params.Nonce
+				res.SaldoVJT = params.SaldoVJT
+			}
 		}
 		if err := encoder.Encode(res); err != nil {
 			ReservaAbort(transacaoID, servidoresParticipantes)
@@ -185,6 +262,26 @@ func loopEscolhareserva(itinerarios []*ViagemData, user string, encoder *json.En
 		switch req.Acao {
 		case "CONFIRMAR_ROTA":
 			{
+				// Se a blockchain esta ativa, bloqueia os creditos no Escrow ANTES de efetivar o Commit 2PC.
+				// Caso falhe (saldo insuficiente, gasto duplo ou assinatura invalida), aborta o 2PC sem prender assentos.
+				var txHash string
+				if clienteBC != nil {
+					var errTx error
+					txHash, errTx = submeterRawTxAutenticada(user, false, req.RawTx)
+					if errTx != nil {
+						ReservaAbort(transacaoID, servidoresParticipantes)
+						GravarWAL(EntradaWAL{Tipo: WALDone, TxID: transacaoID})
+						log.Printf("[BLOCKCHAIN] Escrow falhou para transacao %s: %v. 2PC abortado.", transacaoID, errTx)
+						*res = Resposta{
+							Status:  "FALHA",
+							Message: fmt.Sprintf("Pagamento/Escrow rejeitado na blockchain (reserva abortada): %v", errTx),
+						}
+						encerrar_loop = true
+						break
+					}
+					log.Printf("[BLOCKCHAIN] Escrow bloqueado on-chain para transacao %s (tx=%s)", transacaoID, txHash)
+				}
+
 				//o id da viagem eh adicionado aqui
 				i.ID = transacaoID
 
@@ -212,8 +309,10 @@ func loopEscolhareserva(itinerarios []*ViagemData, user string, encoder *json.En
 						msg = "Itinerário reservado! A confirmação em alguns servidores será concluída automaticamente em segundo plano."
 					}
 					*res = Resposta{
-						Status:  "SUCESSO",
-						Message: msg,
+						Status:      "SUCESSO",
+						Message:     msg,
+						TxHash:      txHash,
+						TransacaoID: i.ID,
 					}
 				} else {
 					log.Printf("Reserva de id %s recusada para o passageiro '%s'", i.ID, user)

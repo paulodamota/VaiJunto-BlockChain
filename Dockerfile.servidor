@@ -1,16 +1,18 @@
 FROM golang:1.27-alpine AS builder
 WORKDIR /app
 
-COPY go.mod .
-COPY go.sum .
-#    host      container
-COPY shared/ ./shared/
-COPY cmd/servidor/ ./cmd/servidor/  
+COPY go.mod go.sum ./
+RUN go mod download
 
-RUN go build -o servidor_bin ./cmd/servidor/
+COPY shared/ ./shared/
+COPY blockchain/ ./blockchain/
+COPY cmd/servidor/ ./cmd/servidor/
+
+RUN CGO_ENABLED=0 go build -o servidor_bin ./cmd/servidor/
 
 FROM alpine:latest
 WORKDIR /app
 COPY --from=builder /app/servidor_bin .
+COPY blockchain/network/ ./blockchain/network/
 EXPOSE 2900 2929 2800 2828 3100 3131
 CMD ["./servidor_bin"]

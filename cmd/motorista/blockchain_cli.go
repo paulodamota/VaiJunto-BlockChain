@@ -1,0 +1,217 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"strings"
+
+	"vaijunto/blockchain"
+	. "vaijunto/shared"
+
+	"github.com/ethereum/go-ethereum/common"
+)
+
+func obterParamsBCMoto(encoder *json.Encoder, decoder *json.Decoder) (Resposta, error) {
+	if err := encoder.Encode(Request{Acao: "GET_BLOCKCHAIN_PARAMS"}); err != nil {
+		return Resposta{}, err
+	}
+	var resp Resposta
+	if err := decoder.Decode(&resp); err != nil {
+		return Resposta{}, err
+	}
+	if resp.Status != "SUCESSO" {
+		return resp, fmt.Errorf("%s", resp.Message)
+	}
+	return resp, nil
+}
+
+// assinarCancelamentosViagem gera uma transacao assinada cancelarPorMotorista para cada reserva afetada.
+func assinarCancelamentosViagem(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, viagem ViagemData) []string {
+	if carteira == nil {
+		return nil
+	}
+	vistos := make(map[string]bool)
+	var reservasIDs []string
+	for _, t := range viagem.Trechos {
+		for _, rc := range t.ViagensAssociadasIDS {
+			if rc.ReservaID != "" && !vistos[rc.ReservaID] {
+				vistos[rc.ReservaID] = true
+				reservasIDs = append(reservasIDs, rc.ReservaID)
+			}
+		}
+	}
+	if len(reservasIDs) == 0 {
+		return nil
+	}
+
+	params, err := obterParamsBCMoto(encoder, decoder)
+	if err != nil {
+		return nil // modo legado sem blockchain
+	}
+	var rawTxs []string
+	nonce := params.Nonce
+	for _, rid := range reservasIDs {
+		raw, err := carteira.AssinarCancelarPorMotorista(big.NewInt(params.ChainID), nonce, common.HexToAddress(params.EscrowAddr), rid)
+		if err != nil {
+			fmt.Printf("[AVISO] Erro ao assinar cancelamento on-chain da reserva %s: %v\n", rid, err)
+			continue
+		}
+		rawTxs = append(rawTxs, raw)
+		nonce++
+	}
+	return rawTxs
+}
+
+func acaoConsultarSaldoMoto(encoder *json.Encoder, decoder *json.Decoder) {
+	_ = encoder.Encode(Request{Acao: "CONSULTAR_SALDO"})
+	var res Resposta
+	if err := decoder.Decode(&res); err != nil {
+		fmt.Println("Erro ao ler resposta:", err)
+		return
+	}
+	fmt.Printf("\n[%s] %s\n", res.Status, res.Message)
+}
+
+func acaoRegistrarNoShow(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
+	fmt.Print("Informe o ID da reserva/itinerario com ausencia do passageiro (no-show): ")
+	scanner.Scan()
+	id := strings.TrimSpace(scanner.Text())
+	if id == "" {
+		return
+	}
+	params, err := obterParamsBCMoto(encoder, decoder)
+	if err != nil {
+		fmt.Printf("[FALHA] %v\n", err)
+		return
+	}
+	rawTx, err := carteira.AssinarRegistrarNoShow(big.NewInt(params.ChainID), params.Nonce, common.HexToAddress(params.EscrowAddr), id)
+	if err != nil {
+		fmt.Printf("[ERRO] Falha ao assinar no-show: %v\n", err)
+		return
+	}
+	_ = encoder.Encode(Request{Acao: "REGISTRAR_NOSHOW", ID: id, RawTx: rawTx})
+	var res Resposta
+	if err := decoder.Decode(&res); err != nil {
+		fmt.Println("Erro ao ler resposta:", err)
+		return
+	}
+	fmt.Printf("\n[%s] %s\n", res.Status, res.Message)
+	if res.TxHash != "" {
+		fmt.Printf("TxHash: %s\n", res.TxHash)
+	}
+}
+
+func acaoAvaliarPassageiro(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
+	fmt.Print("Informe o ID do itinerario concluido: ")
+	scanner.Scan()
+	id := strings.TrimSpace(scanner.Text())
+	fmt.Print("Informe o endereco Ethereum (0x...) do passageiro avaliado: ")
+	scanner.Scan()
+	alvo := strings.TrimSpace(scanner.Text())
+	if !common.IsHexAddress(alvo) {
+		fmt.Println("Endereco Ethereum invalido.")
+		return
+	}
+	fmt.Print("Informe a nota (1 a 5): ")
+	notaInt, cancelado := LerInt(scanner)
+	if cancelado || notaInt < 1 || notaInt > 5 {
+		fmt.Println("Nota invalida.")
+		return
+	}
+	fmt.Print("Comentario: ")
+	scanner.Scan()
+	comentario := strings.TrimSpace(scanner.Text())
+
+	params, err := obterParamsBCMoto(encoder, decoder)
+	if err != nil {
+		fmt.Printf("[FALHA] %v\n", err)
+		return
+	}
+	rawTx, err := carteira.AssinarAvaliar(
+		big.NewInt(params.ChainID),
+		params.Nonce,
+		common.HexToAddress(params.ReputacaoAddr),
+		id,
+		common.HexToAddress(alvo),
+		uint8(notaInt),
+		comentario,
+	)
+	if err != nil {
+		fmt.Printf("[ERRO] Falha ao assinar avaliacao: %v\n", err)
+		return
+	}
+	_ = encoder.Encode(Request{Acao: "AVALIAR_USUARIO", ID: id, AlvoWallet: alvo, Nota: uint8(notaInt), Comentario: comentario, RawTx: rawTx})
+	var res Resposta
+	if err := decoder.Decode(&res); err != nil {
+		fmt.Println("Erro ao ler resposta:", err)
+		return
+	}
+	fmt.Printf("\n[%s] %s\n", res.Status, res.Message)
+	if res.TxHash != "" {
+		fmt.Printf("TxHash: %s\n", res.TxHash)
+	}
+}
+
+func acaoDenunciarPassageiro(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
+	fmt.Print("Informe o ID do itinerario: ")
+	scanner.Scan()
+	id := strings.TrimSpace(scanner.Text())
+	fmt.Print("Informe o endereco Ethereum (0x...) do passageiro denunciado: ")
+	scanner.Scan()
+	alvo := strings.TrimSpace(scanner.Text())
+	if !common.IsHexAddress(alvo) {
+		fmt.Println("Endereco Ethereum invalido.")
+		return
+	}
+	fmt.Print("Descricao da denuncia: ")
+	scanner.Scan()
+	desc := strings.TrimSpace(scanner.Text())
+
+	params, err := obterParamsBCMoto(encoder, decoder)
+	if err != nil {
+		fmt.Printf("[FALHA] %v\n", err)
+		return
+	}
+	rawTx, err := carteira.AssinarRegistrarDenuncia(
+		big.NewInt(params.ChainID),
+		params.Nonce,
+		common.HexToAddress(params.ReputacaoAddr),
+		id,
+		common.HexToAddress(alvo),
+		desc,
+	)
+	if err != nil {
+		fmt.Printf("[ERRO] Falha ao assinar denuncia: %v\n", err)
+		return
+	}
+	_ = encoder.Encode(Request{Acao: "DENUNCIAR_USUARIO", ID: id, AlvoWallet: alvo, Comentario: desc, RawTx: rawTx})
+	var res Resposta
+	if err := decoder.Decode(&res); err != nil {
+		fmt.Println("Erro ao ler resposta:", err)
+		return
+	}
+	fmt.Printf("\n[%s] %s\n", res.Status, res.Message)
+	if res.TxHash != "" {
+		fmt.Printf("TxHash: %s\n", res.TxHash)
+	}
+}
+
+func acaoConsultarReputacaoMoto(encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
+	fmt.Print("Informe o endereco Ethereum (0x...) para auditar reputacao: ")
+	scanner.Scan()
+	alvo := strings.TrimSpace(scanner.Text())
+	_ = encoder.Encode(Request{Acao: "CONSULTAR_REPUTACAO", AlvoWallet: alvo})
+	var res Resposta
+	if err := decoder.Decode(&res); err != nil {
+		fmt.Println("Erro ao ler resposta:", err)
+		return
+	}
+	fmt.Printf("\n[%s] %s\n", res.Status, res.Message)
+	if res.Reputacao != nil {
+		for _, d := range res.Reputacao.Detalhes {
+			fmt.Println("  -", d)
+		}
+	}
+}

@@ -1,0 +1,148 @@
+services:
+  geth1:
+    build:
+      context: .
+      dockerfile: Dockerfile.geth
+    container_name: geth1
+    environment:
+      NODE_ID: "1"
+      IP1: "geth1"
+      IP2: "geth2"
+      IP3: "geth3"
+      PORT_RPC: "8545"
+      PORT_P2P: "30303"
+      P2P_PORT_1: "30303"
+      P2P_PORT_2: "30303"
+      P2P_PORT_3: "30303"
+    ports:
+      - "8545:8545"
+      - "30303:30303"
+      - "30303:30303/udp"
+    volumes:
+      - ./dados_geth1:/data/geth
+    networks:
+      - vaijunto-net
+
+  geth2:
+    build:
+      context: .
+      dockerfile: Dockerfile.geth
+    container_name: geth2
+    environment:
+      NODE_ID: "2"
+      IP1: "geth1"
+      IP2: "geth2"
+      IP3: "geth3"
+      PORT_RPC: "8545"
+      PORT_P2P: "30303"
+      P2P_PORT_1: "30303"
+      P2P_PORT_2: "30303"
+      P2P_PORT_3: "30303"
+    ports:
+      - "8546:8545"
+      - "30304:30303"
+      - "30304:30303/udp"
+    volumes:
+      - ./dados_geth2:/data/geth
+    networks:
+      - vaijunto-net
+
+  geth3:
+    build:
+      context: .
+      dockerfile: Dockerfile.geth
+    container_name: geth3
+    environment:
+      NODE_ID: "3"
+      IP1: "geth1"
+      IP2: "geth2"
+      IP3: "geth3"
+      PORT_RPC: "8545"
+      PORT_P2P: "30303"
+      P2P_PORT_1: "30303"
+      P2P_PORT_2: "30303"
+      P2P_PORT_3: "30303"
+    ports:
+      - "8547:8545"
+      - "30305:30303"
+      - "30305:30303/udp"
+    volumes:
+      - ./dados_geth3:/data/geth
+    networks:
+      - vaijunto-net
+
+  server1:
+    build:
+      context: .
+      dockerfile: Dockerfile.servidor
+    container_name: server1
+    depends_on:
+      - geth1
+    environment:
+      servidor: "1"
+      endereco1: "server1"
+      endereco2: "server2"
+      endereco3: "server3"
+      GETH_RPC_URL: "http://geth1:8545"
+      CONTRACTS_FILE: "/app/blockchain/network/contracts.json"
+      NODES_FILE: "/app/blockchain/network/nodes.json"
+    ports:
+      - "2800:2800"
+      - "2828:2828"
+    volumes:
+      - ./dados1:/app/dados
+      - ./blockchain/network:/app/blockchain/network
+    networks:
+      - vaijunto-net
+
+  server2:
+    build:
+      context: .
+      dockerfile: Dockerfile.servidor
+    container_name: server2
+    depends_on:
+      - geth2
+    environment:
+      servidor: "2"
+      endereco1: "server1"
+      endereco2: "server2"
+      endereco3: "server3"
+      GETH_RPC_URL: "http://geth2:8545"
+      CONTRACTS_FILE: "/app/blockchain/network/contracts.json"
+      NODES_FILE: "/app/blockchain/network/nodes.json"
+    ports:
+      - "2900:2900"
+      - "2929:2929"
+    volumes:
+      - ./dados2:/app/dados
+      - ./blockchain/network:/app/blockchain/network
+    networks:
+      - vaijunto-net
+
+  server3:
+    build:
+      context: .
+      dockerfile: Dockerfile.servidor
+    container_name: server3
+    depends_on:
+      - geth3
+    environment:
+      servidor: "3"
+      endereco1: "server1"
+      endereco2: "server2"
+      endereco3: "server3"
+      GETH_RPC_URL: "http://geth3:8545"
+      CONTRACTS_FILE: "/app/blockchain/network/contracts.json"
+      NODES_FILE: "/app/blockchain/network/nodes.json"
+    ports:
+      - "3100:3100"
+      - "3131:3131"
+    volumes:
+      - ./dados3:/app/dados
+      - ./blockchain/network:/app/blockchain/network
+    networks:
+      - vaijunto-net
+
+networks:
+  vaijunto-net:
+    driver: bridge

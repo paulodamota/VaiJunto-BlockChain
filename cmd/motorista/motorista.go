@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"time"
+	"vaijunto/blockchain"
 	. "vaijunto/shared"
 )
 
@@ -52,10 +53,19 @@ func main() {
 				scanner.Scan()
 				senha := scanner.Text()
 
+				carteira, err := blockchain.CarregarOuCriarCarteira("dados_carteiras", nome)
+				if err != nil {
+					fmt.Printf("Erro ao carregar carteira local: %v\n", err)
+					continue
+				}
+				assinatura, _ := carteira.AssinarMensagem("VAIJUNTO_AUTH:" + nome)
+
 				var req Request = Request{
-					Acao:  "LOGIN_MOTORISTA",
-					Nome:  nome,
-					Senha: senha,
+					Acao:       "LOGIN_MOTORISTA",
+					Nome:       nome,
+					Senha:      senha,
+					Wallet:     carteira.Endereco.Hex(),
+					Assinatura: assinatura,
 				}
 
 				//escreve request na stream da conexão tcp
@@ -78,7 +88,8 @@ func main() {
 				fmt.Printf("\nServidor diz: [%s] %s\n", resp.Status, resp.Message)
 
 				if resp.Status == "SUCESSO" {
-					LoggedIn(req.Nome, encoder, decoder, scanner)
+					fmt.Printf("Carteira ECDSA local: %s\n", carteira.Endereco.Hex())
+					LoggedIn(req.Nome, carteira, encoder, decoder, scanner)
 				}
 			}
 		case "2": //cadastro
@@ -91,10 +102,19 @@ func main() {
 				scanner.Scan()
 				senha := scanner.Text()
 
+				carteira, err := blockchain.CarregarOuCriarCarteira("dados_carteiras", nome)
+				if err != nil {
+					fmt.Printf("Erro ao criar carteira local: %v\n", err)
+					continue
+				}
+				assinatura, _ := carteira.AssinarMensagem("VAIJUNTO_AUTH:" + nome)
+
 				var req Request = Request{
-					Acao:  "CADASTRO_MOTORISTA",
-					Nome:  nome,
-					Senha: senha,
+					Acao:       "CADASTRO_MOTORISTA",
+					Nome:       nome,
+					Senha:      senha,
+					Wallet:     carteira.Endereco.Hex(),
+					Assinatura: assinatura,
 				}
 
 				err = encoder.Encode(req)
@@ -114,8 +134,9 @@ func main() {
 				fmt.Printf("\nServidor diz: [%s] %s\n", resp.Status, resp.Message)
 
 				if resp.Status == "SUCESSO" {
+					fmt.Printf("Carteira ECDSA local criada: %s\n", carteira.Endereco.Hex())
 					fmt.Println("\nFazendo login Automático após cadastro...")
-					LoggedIn(req.Nome, encoder, decoder, scanner)
+					LoggedIn(req.Nome, carteira, encoder, decoder, scanner)
 				}
 			}
 		case "3":
@@ -154,14 +175,19 @@ func main() {
 	}
 }
 
-func LoggedIn(user string, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
+func LoggedIn(user string, carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
 
 	for {
 		fmt.Println("\nEscolha uma opção: ")
 		fmt.Println("1. Cadastrar Nova Rota")
-		fmt.Println("2. Remover Uma Rota")
+		fmt.Println("2. Remover Uma Rota (Cancelamento On-Chain)")
 		fmt.Println("3. Listar Rotas")
-		fmt.Println("4. Log Out")
+		fmt.Println("4. Consultar Saldo (VJT)")
+		fmt.Println("5. Registrar No-Show (Ausência no Embarque)")
+		fmt.Println("6. Avaliar Passageiro (Reputação Imutável)")
+		fmt.Println("7. Registrar Denúncia")
+		fmt.Println("8. Consultar Reputação de Usuário")
+		fmt.Println("9. Log Out")
 
 		scanner.Scan()
 		input := scanner.Text()
@@ -245,10 +271,12 @@ func LoggedIn(user string, encoder *json.Encoder, decoder *json.Decoder, scanner
 				//++++++++++++++++++++++++++++++++++++++++++++++++++
 
 				remover := res.Viagens[indice].ID
+				rawTxsCancel := assinarCancelamentosViagem(carteira, encoder, decoder, res.Viagens[indice])
 
 				req = Request{
-					Acao: "REMOVER_VIAGEM",
-					ID:   remover,
+					Acao:   "REMOVER_VIAGEM",
+					ID:     remover,
+					RawTxs: rawTxsCancel,
 				}
 
 				err = encoder.Encode(req)
@@ -286,7 +314,17 @@ func LoggedIn(user string, encoder *json.Encoder, decoder *json.Decoder, scanner
 
 				ImprimirViagens(resp.Viagens)
 			}
-		case "4": //logout
+		case "4":
+			acaoConsultarSaldoMoto(encoder, decoder)
+		case "5":
+			acaoRegistrarNoShow(carteira, encoder, decoder, scanner)
+		case "6":
+			acaoAvaliarPassageiro(carteira, encoder, decoder, scanner)
+		case "7":
+			acaoDenunciarPassageiro(carteira, encoder, decoder, scanner)
+		case "8":
+			acaoConsultarReputacaoMoto(encoder, decoder, scanner)
+		case "9": //logout
 			{
 				var req = Request{
 					Acao: "LOG_OUT",

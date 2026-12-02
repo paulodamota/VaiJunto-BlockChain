@@ -8,9 +8,13 @@ import (
 	"log"
 	"net"
 	"os"
+	"math/big"
 	"strings"
 	"time"
+	"vaijunto/blockchain"
 	. "vaijunto/shared"
+
+	"github.com/ethereum/go-ethereum/common"
 )
 
 var canalTeclado = make(chan string, 10)
@@ -98,10 +102,19 @@ func main() {
 				scanner.Scan()
 				senha := scanner.Text()
 
+				carteira, err := blockchain.CarregarOuCriarCarteira("dados_carteiras", nome)
+				if err != nil {
+					fmt.Printf("Erro ao carregar carteira local: %v\n", err)
+					continue
+				}
+				assinatura, _ := carteira.AssinarMensagem("VAIJUNTO_AUTH:" + nome)
+
 				var req Request = Request{
-					Acao:  "LOGIN_PASSAGEIRO",
-					Nome:  nome,
-					Senha: senha,
+					Acao:       "LOGIN_PASSAGEIRO",
+					Nome:       nome,
+					Senha:      senha,
+					Wallet:     carteira.Endereco.Hex(),
+					Assinatura: assinatura,
 				}
 
 				//escreve request na stream da conexão tcp
@@ -124,7 +137,8 @@ func main() {
 				fmt.Printf("\nServidor diz: [%s] %s\n", res.Status, res.Message)
 
 				if res.Status == "SUCESSO" {
-					LoggedIn(encoder, decoder, scanner)
+					fmt.Printf("Carteira ECDSA local: %s\n", carteira.Endereco.Hex())
+					LoggedIn(carteira, encoder, decoder, scanner)
 				}
 			}
 		case "2": //cadastro
@@ -137,10 +151,19 @@ func main() {
 				scanner.Scan()
 				senha := scanner.Text()
 
+				carteira, err := blockchain.CarregarOuCriarCarteira("dados_carteiras", nome)
+				if err != nil {
+					fmt.Printf("Erro ao criar carteira local: %v\n", err)
+					continue
+				}
+				assinatura, _ := carteira.AssinarMensagem("VAIJUNTO_AUTH:" + nome)
+
 				var req Request = Request{
-					Acao:  "CADASTRO_PASSAGEIRO",
-					Nome:  nome,
-					Senha: senha,
+					Acao:       "CADASTRO_PASSAGEIRO",
+					Nome:       nome,
+					Senha:      senha,
+					Wallet:     carteira.Endereco.Hex(),
+					Assinatura: assinatura,
 				}
 
 				err = encoder.Encode(req)
@@ -160,8 +183,9 @@ func main() {
 				fmt.Printf("\nServidor diz: [%s] %s\n", res.Status, res.Message)
 
 				if res.Status == "SUCESSO" {
+					fmt.Printf("Carteira ECDSA local criada: %s\n", carteira.Endereco.Hex())
 					fmt.Println("\nFazendo login Automático após cadastro...")
-					LoggedIn(encoder, decoder, scanner)
+					LoggedIn(carteira, encoder, decoder, scanner)
 				}
 			}
 		case "3":
@@ -203,15 +227,21 @@ func main() {
 /*
 tratamento de opcoes para usario logado
 */
-func LoggedIn(encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
+func LoggedIn(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
 
 	for {
 		fmt.Println("\nEscolha uma opção: ")
 		fmt.Println("1. Buscar Rota de viagem")
-		fmt.Println("2. Remover uma reserva")
+		fmt.Println("2. Remover uma reserva (Cancelamento On-Chain)")
 		fmt.Println("3. Listar reservas")
 		fmt.Println("4. Ver notificações")
-		fmt.Println("5. Log Out")
+		fmt.Println("5. Consultar Saldo (VJT)")
+		fmt.Println("6. Recarregar Créditos (VJT)")
+		fmt.Println("7. Concluir Viagem (Liberar Escrow aos Motoristas)")
+		fmt.Println("8. Avaliar Motorista (Reputação Imutável)")
+		fmt.Println("9. Registrar Denúncia")
+		fmt.Println("10. Consultar Reputação de Usuário")
+		fmt.Println("11. Log Out")
 
 		scanner.Scan()
 		input := scanner.Text()
@@ -304,7 +334,17 @@ func LoggedIn(encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scann
 					continue
 				}
 
-				if err := encoder.Encode(Request{Acao: acaoReq}); err != nil {
+				var rawTx string
+				if acaoReq == "CONFIRMAR_ROTA" {
+					var errSign error
+					rawTx, errSign = assinarConfirmacaoEscrow(carteira, res)
+					if errSign != nil {
+						fmt.Printf("\n[ERRO] Falha ao assinar transacao de Escrow: %v\n", errSign)
+						acaoReq = "CANCELAR"
+					}
+				}
+
+				if err := encoder.Encode(Request{Acao: acaoReq, RawTx: rawTx}); err != nil {
 					log.Printf("Erro ao enviar requisição: %v", err)
 					fmt.Println("Programa será encerrado")
 					os.Exit(1)
@@ -315,6 +355,9 @@ func LoggedIn(encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scann
 					os.Exit(1)
 				}
 				fmt.Printf("\nServidor diz: \n[%s] %s\n", res.Status, res.Message)
+				if res.TxHash != "" {
+					fmt.Printf("TxHash Escrow: %s | ID Reserva: %s\n", res.TxHash, res.TransacaoID)
+				}
 
 				if acaoReq == "CONFIRMAR_ROTA" || acaoReq == "CANCELAR" || res.Status != "SUCESSO" {
 					break
@@ -368,9 +411,20 @@ func LoggedIn(encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scann
 
 				remover := res.Viagens[indice].ID
 
+				var rawTxCancel string
+				if params, errP := obterParamsBC(encoder, decoder); errP == nil && carteira != nil {
+					rawTxCancel, _ = carteira.AssinarCancelarPorPassageiro(
+						big.NewInt(params.ChainID),
+						params.Nonce,
+						common.HexToAddress(params.EscrowAddr),
+						remover,
+					)
+				}
+
 				req = Request{
-					Acao: "REMOVER_RESERVA",
-					ID:   remover,
+					Acao:  "REMOVER_RESERVA",
+					ID:    remover,
+					RawTx: rawTxCancel,
 				}
 
 				err = encoder.Encode(req)
@@ -440,7 +494,19 @@ func LoggedIn(encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scann
 				ImprimirNotificacoes(res.Notificacoes)
 
 			}
-		case "5": //logout
+		case "5":
+			acaoConsultarSaldoPass(encoder, decoder)
+		case "6":
+			acaoRecarregarCreditos(encoder, decoder, scanner)
+		case "7":
+			acaoConcluirViagemPass(carteira, encoder, decoder, scanner)
+		case "8":
+			acaoAvaliarUsuarioPass(carteira, encoder, decoder, scanner)
+		case "9":
+			acaoDenunciarUsuarioPass(carteira, encoder, decoder, scanner)
+		case "10":
+			acaoConsultarReputacaoPass(encoder, decoder, scanner)
+		case "11": //logout
 			{
 				var req = Request{
 					Acao: "LOG_OUT",

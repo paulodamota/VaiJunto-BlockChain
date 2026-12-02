@@ -14,10 +14,28 @@ type Request struct {
 	Nome  string `json:"nome,omitempty"`
 	Senha string `json:"senha,omitempty"`
 
+	// Campos de identidade criptografica e operacoes on-chain (Problema 3)
+	Wallet     string   `json:"wallet,omitempty"`
+	Assinatura string   `json:"assinatura,omitempty"`
+	RawTx      string   `json:"raw_tx,omitempty"`
+	RawTxs     []string `json:"raw_txs,omitempty"`
+	Valor      float64  `json:"valor,omitempty"`
+	AlvoWallet string   `json:"alvo_wallet,omitempty"`
+	Nota       uint8    `json:"nota,omitempty"`
+	Comentario string   `json:"comentario,omitempty"`
+
 	Origem  string       `json:"origem,omitempty"`
 	Destino string       `json:"destino,omitempty"`
 	Data    string       `json:"Data,omitempty"`
 	Trechos []TrechoData `json:"trechos,omitempty"` //quando o motorista vai montar a rota ele envia os trechos
+}
+
+type ReputacaoResumo struct {
+	Endereco         string   `json:"endereco"`
+	MediaNotas       float64  `json:"media_notas"`
+	TotalAvaliacoes  uint64   `json:"total_avaliacoes"`
+	TotalOcorrencias uint64   `json:"total_ocorrencias"`
+	Detalhes         []string `json:"detalhes,omitempty"`
 }
 
 type Resposta struct {
@@ -26,22 +44,33 @@ type Resposta struct {
 
 	Notificacoes []string     `json:"notificacoes,omitempty"`
 	Viagens      []ViagemData `json:"trechos,omitempty"`
+
+	// Campos de resposta blockchain (Problema 3)
+	SaldoVJT      float64          `json:"saldo_vjt,omitempty"`
+	TxHash        string           `json:"tx_hash,omitempty"`
+	Nonce         uint64           `json:"nonce,omitempty"`
+	ChainID       int64            `json:"chain_id,omitempty"`
+	EscrowAddr    string           `json:"escrow_addr,omitempty"`
+	ReputacaoAddr string           `json:"reputacao_addr,omitempty"`
+	TransacaoID   string           `json:"transacao_id,omitempty"`
+	Reputacao     *ReputacaoResumo `json:"reputacao,omitempty"`
 }
 
 /*
 Structs para construir pacotes de resposta e request
 */
 type TrechoData struct {
-	ID        string  `json:"id"`
-	ViagemID  string  `json:"viagemid"`
-	Motorista string  `json:"motorista"`
-	Origem    string  `json:"origem"`
-	Destino   string  `json:"destino"`
-	Vagas     int     `json:"vagas"`
-	Preco     float64 `json:"preco"`
-	Data      string  `json:"data"`
-	Horario   string  `json:"horario"`
-	Servidor  int     `json:"servidor"`
+	ID              string  `json:"id"`
+	ViagemID        string  `json:"viagemid"`
+	Motorista       string  `json:"motorista"`
+	MotoristaWallet string  `json:"motorista_wallet,omitempty"`
+	Origem          string  `json:"origem"`
+	Destino         string  `json:"destino"`
+	Vagas           int     `json:"vagas"`
+	Preco           float64 `json:"preco"`
+	Data            string  `json:"data"`
+	Horario         string  `json:"horario"`
+	Servidor        int     `json:"servidor"`
 
 	ViagensAssociadasIDS []ReservaChave `json:"viagensAssociadasids"`
 }

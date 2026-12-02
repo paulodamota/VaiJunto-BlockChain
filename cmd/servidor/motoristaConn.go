@@ -51,6 +51,22 @@ func MotoristaConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 			{
 				log.Printf("Solicitação de remoção de viagem de id: '%s' , pelo motorista '%s'", req.ID, user)
 
+				if clienteBC != nil && len(req.RawTxs) > 0 {
+					var erroBC error
+					for _, rawTx := range req.RawTxs {
+						txHash, errTx := submeterRawTxAutenticada(user, true, rawTx)
+						if errTx != nil {
+							erroBC = errTx
+							break
+						}
+						log.Printf("[BLOCKCHAIN] Cancelamento pelo motorista confirmado on-chain (tx=%s)", txHash)
+					}
+					if erroBC != nil {
+						res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Cancelamento rejeitado na blockchain: %v", erroBC)}
+						break
+					}
+				}
+
 				ok, msg := RemoverViagem2PC(user, req.ID)
 				if !ok {
 					res = Resposta{Status: "FALHA", Message: msg}
@@ -59,6 +75,71 @@ func MotoristaConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 				res = Resposta{Status: "SUCESSO", Message: msg}
 
 			}
+
+		case "GET_BLOCKCHAIN_PARAMS":
+			res = handleGetBlockchainParams(user, true)
+
+		case "CONSULTAR_SALDO":
+			res = handleConsultarSaldo(user, true)
+
+		case "CONCLUIR_VIAGEM":
+			{
+				txHash, errTx := submeterRawTxAutenticada(user, true, req.RawTx)
+				if errTx != nil {
+					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Falha ao concluir viagem na blockchain: %v", errTx)}
+				} else {
+					res = Resposta{
+						Status:  "SUCESSO",
+						Message: "Viagem concluida! Creditos liberados atomicamente aos motoristas.",
+						TxHash:  txHash,
+					}
+				}
+			}
+
+		case "REGISTRAR_NOSHOW":
+			{
+				txHash, errTx := submeterRawTxAutenticada(user, true, req.RawTx)
+				if errTx != nil {
+					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Falha ao registrar no-show na blockchain: %v", errTx)}
+				} else {
+					res = Resposta{
+						Status:  "SUCESSO",
+						Message: "No-show registrado de forma permanente na blockchain e valores repassados.",
+						TxHash:  txHash,
+					}
+				}
+			}
+
+		case "AVALIAR_USUARIO":
+			{
+				txHash, errTx := submeterRawTxAutenticada(user, true, req.RawTx)
+				if errTx != nil {
+					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Avaliacao rejeitada na blockchain: %v", errTx)}
+				} else {
+					res = Resposta{
+						Status:  "SUCESSO",
+						Message: "Avaliacao registrada de forma publica e imutavel na blockchain!",
+						TxHash:  txHash,
+					}
+				}
+			}
+
+		case "DENUNCIAR_USUARIO":
+			{
+				txHash, errTx := submeterRawTxAutenticada(user, true, req.RawTx)
+				if errTx != nil {
+					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Denuncia rejeitada na blockchain: %v", errTx)}
+				} else {
+					res = Resposta{
+						Status:  "SUCESSO",
+						Message: "Denuncia registrada de forma publica e permanente na blockchain!",
+						TxHash:  txHash,
+					}
+				}
+			}
+
+		case "CONSULTAR_REPUTACAO":
+			res = handleConsultarReputacao(req.AlvoWallet)
 
 		case "LISTAR_ROTAS":
 			{

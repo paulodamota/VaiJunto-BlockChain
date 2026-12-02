@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "nome": "Sergipe (SE)",
+    "signer_address": "0x8202a074dB27d5340439b71219271a5475C63Faa",
+    "signer_privkey": "c73a65ce0ecbf3ec10aa211b14b2b481412c49de47d0a922ac70f60c38207562",
+    "nodekey": "dd1db94b5fb242b85fa0ac5648d19fe25600c5583030ca991470ffbb66976ea1",
+    "enode_pubkey": "21a9d6af8bbe2dee7dc0b43b4eb2f5cd8da6b6cf9b794a074e53b5767ca2d37d4dcef83c8e89b8ed9832d57348080805ed1bedff4f0fc6935e4ba87cf00e5193",
+    "rpc_port": 8545,
+    "p2p_port": 30303
+  },
+  {
+    "id": 2,
+    "nome": "Bahia (BA)",
+    "signer_address": "0x3C33349dBB236a76BF425FAfF843cf794b5B622C",
+    "signer_privkey": "5223f72c4a800503d55ddf658951d937b412f39fcd1b922748d28620221ade62",
+    "nodekey": "780e31ced968dfdcde1004f1acacc659fb67221c1f74e57502bea1f17a0ae1ae",
+    "enode_pubkey": "66d57fa67e443eeb90624f91f02d0b40cb8d41195f547761b35d4a6710fa97f1144a515f93a44352925a5a397e289ce94ddadb51fc410f076355d6ca59f2c27a",
+    "rpc_port": 8546,
+    "p2p_port": 30304
+  },
+  {
+    "id": 3,
+    "nome": "Minas Gerais (MG)",
+    "signer_address": "0x3dDDB35249Dc32eDbcC3B9c5004859c43Fc34264",
+    "signer_privkey": "095808bfef322b07513b9712e7b85b42de5f91fa55bb02b69599744586204eda",
+    "nodekey": "3818d42e9d2f254db25a4e9b1ba38a5aa28ce8c1a51e632d1e43029215d9074a",
+    "enode_pubkey": "cfc1907d0cc7b69d14bde0fa55262ea5103fd74020cfa7d5b26b699e98ae7525d3f39397cfb3e3715a14795281e0104631e2e4b2bac694fa465a4dccd2eb35e7",
+    "rpc_port": 8547,
+    "p2p_port": 30305
+  }
+]

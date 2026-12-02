@@ -31,3 +31,12 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Dados de execucao local (servidores, nos Geth e carteiras locais dos clientes)
+dados1/
+dados2/
+dados3/
+dados_geth1/
+dados_geth2/
+dados_geth3/
+dados_carteiras/

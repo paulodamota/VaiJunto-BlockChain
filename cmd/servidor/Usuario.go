@@ -5,16 +5,18 @@ import "sync"
 type Usuario struct {
 	Nome         string
 	Senha        string
+	Wallet       string // Endereco Ethereum (0x...) da carteira controlada pelo cliente
 	LoggedIn     bool
 	Notificacoes []string
 
 	mu sync.Mutex
 }
 
-func NovoUsuario(nome string, senha string) *Usuario {
+func NovoUsuario(nome string, senha string, wallet string) *Usuario {
 	return &Usuario{
-		Nome:  nome,
-		Senha: senha,
+		Nome:   nome,
+		Senha:  senha,
+		Wallet: wallet,
 	}
 }
 
