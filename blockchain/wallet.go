@@ -21,8 +21,8 @@ import (
 const (
 	// GasLimitPadrao cobre criacao de escrow multi-trecho, conclusao e avaliacoes com folga.
 	GasLimitPadrao uint64 = 1_500_000
-	// GasPricePadrao de 1 Gwei (rede privada Clique aceita gasPrice=0, mas 1 Gwei garante compatibilidade EIP-1559/London).
-	GasPricePadrao int64 = 1_000_000_000
+	// GasPricePadrao de 20 Gwei (folga acima do baseFee inicial de 1 Gwei do EIP-1559/London).
+	GasPricePadrao int64 = 20_000_000_000
 )
 
 // Carteira representa a identidade criptografica ECDSA (secp256k1) de um usuario (passageiro ou motorista).
