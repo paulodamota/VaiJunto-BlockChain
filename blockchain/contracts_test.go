@@ -135,7 +135,7 @@ func TestBlockchain_EscrowEDistribuicaoAtomicaMultiEmpresa(t *testing.T) {
 	defer amb.sim.Close()
 
 	passageiro, motoSE, motoBA := users[0], users[1], users[2]
-	authPass := auths[0]
+	authPass, authMotoSE := auths[0], auths[1]
 
 	// Passageiro recarrega 200 VJT
 	amb.mint(t, passageiro.Endereco, 200.00)
@@ -171,9 +171,14 @@ func TestBlockchain_EscrowEDistribuicaoAtomicaMultiEmpresa(t *testing.T) {
 		t.Fatalf("motoSE nao deveria receber antes da conclusao, tem %.2f", got)
 	}
 
-	// Conclusao da viagem -> distribuicao atomica para motoSE (75.00) e motoBA (50.00)
-	if _, err := amb.escrow.ConcluirViagem(authPass, id); err != nil {
-		t.Fatalf("concluirViagem falhou: %v", err)
+	// Passageiro NAO pode concluir a viagem: somente um motorista do itinerario pode concluir e liberar o Escrow
+	if _, err := amb.escrow.ConcluirViagem(authPass, id); err == nil {
+		t.Fatal("passageiro nao deveria conseguir concluir a viagem")
+	}
+
+	// Conclusao da viagem pelo motorista -> distribuicao atomica para motoSE (75.00) e motoBA (50.00)
+	if _, err := amb.escrow.ConcluirViagem(authMotoSE, id); err != nil {
+		t.Fatalf("concluirViagem pelo motorista falhou: %v", err)
 	}
 	amb.sim.Commit()
 
@@ -331,7 +336,7 @@ func TestBlockchain_ReputacaoAtribuicaoEImutabilidade(t *testing.T) {
 	defer amb.sim.Close()
 
 	pass, moto, impostor := users[0], users[1], users[2]
-	authPass, authImpostor := auths[0], auths[2]
+	authPass, authMoto, authImpostor := auths[0], auths[1], auths[2]
 
 	amb.mint(t, pass.Endereco, 100.00)
 	id := blockchain.ItinerarioIDToBytes32("itinerario-rep-001")
@@ -353,8 +358,8 @@ func TestBlockchain_ReputacaoAtribuicaoEImutabilidade(t *testing.T) {
 		t.Fatal("nao deveria permitir avaliacao antes da conclusao da viagem")
 	}
 
-	// Conclui a viagem
-	if _, err := amb.escrow.ConcluirViagem(authPass, id); err != nil {
+	// Motorista conclui a viagem
+	if _, err := amb.escrow.ConcluirViagem(authMoto, id); err != nil {
 		t.Fatal(err)
 	}
 	amb.sim.Commit()

@@ -147,16 +147,13 @@ contract VaiJuntoEscrow {
     }
 
     /// @notice Conclui a viagem e distribui o valor bloqueado ATOMICAMENTE entre todos os motoristas dos trechos.
-    /// @dev Pode ser acionado pelo passageiro a qualquer momento, ou por um motorista participante apos o horario de partida.
+    /// @dev Somente um motorista participante do itinerario pode concluir a viagem e liberar os creditos do Escrow.
     function concluirViagem(bytes32 id) external {
         Itinerario storage it = itinerarios[id];
         require(it.status == StatusItinerario.RESERVADO, "ESCROW: itinerario nao esta reservado");
-
-        bool ehPassageiro = (msg.sender == it.passageiro);
-        bool ehMotorista = _ehMotoristaDoItinerario(id, msg.sender);
         require(
-            ehPassageiro || (ehMotorista && block.timestamp >= it.horarioPartidaGeral),
-            "ESCROW: apenas passageiro ou motorista apos partida pode concluir"
+            _ehMotoristaDoItinerario(id, msg.sender),
+            "ESCROW: apenas motorista do itinerario pode concluir a viagem"
         );
 
         // Checks-Effects-Interactions: atualiza estado antes das transferencias

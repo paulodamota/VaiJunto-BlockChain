@@ -74,6 +74,80 @@ func acaoConsultarSaldoMoto(encoder *json.Encoder, decoder *json.Decoder) {
 	fmt.Printf("\n[%s] %s\n", res.Status, res.Message)
 }
 
+func acaoConcluirViagemMoto(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
+	// Lista as rotas do motorista para mostrar facilmente os IDs das reservas associadas
+	_ = encoder.Encode(Request{Acao: "LISTAR_ROTAS"})
+	var resRotas Resposta
+	if err := decoder.Decode(&resRotas); err == nil && resRotas.Status == "SUCESSO" {
+		vistos := make(map[string]bool)
+		var reservas []ReservaChave
+		for _, v := range resRotas.Viagens {
+			for _, t := range v.Trechos {
+				for _, rc := range t.ViagensAssociadasIDS {
+					if rc.ReservaID != "" && !vistos[rc.ReservaID] {
+						vistos[rc.ReservaID] = true
+						reservas = append(reservas, rc)
+					}
+				}
+			}
+		}
+		if len(reservas) > 0 {
+			fmt.Println("\nReservas associadas às suas viagens:")
+			for idx, rc := range reservas {
+				fmt.Printf("  [%d] ID: %s | Passageiro: %s (Empresa %d)\n", idx+1, rc.ReservaID, rc.User, rc.Servidor)
+			}
+			fmt.Print("Digite o número da reserva (ou cole o ID diretamente, ou 'c' para cancelar): ")
+			scanner.Scan()
+			entrada := strings.TrimSpace(scanner.Text())
+			if strings.EqualFold(entrada, "c") || entrada == "" {
+				fmt.Println("Operação cancelada.")
+				return
+			}
+			id := entrada
+			for idx, rc := range reservas {
+				if entrada == fmt.Sprintf("%d", idx+1) {
+					id = rc.ReservaID
+					break
+				}
+			}
+			executarConcluirViagemMoto(carteira, encoder, decoder, id)
+			return
+		}
+	}
+
+	fmt.Print("Informe o ID da reserva/itinerario a concluir (ou 'c' para cancelar): ")
+	scanner.Scan()
+	id := strings.TrimSpace(scanner.Text())
+	if id == "" || strings.EqualFold(id, "c") {
+		fmt.Println("Operação cancelada.")
+		return
+	}
+	executarConcluirViagemMoto(carteira, encoder, decoder, id)
+}
+
+func executarConcluirViagemMoto(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, id string) {
+	params, err := obterParamsBCMoto(encoder, decoder)
+	if err != nil {
+		fmt.Printf("[FALHA] %v\n", err)
+		return
+	}
+	rawTx, err := carteira.AssinarConcluirViagem(big.NewInt(params.ChainID), params.Nonce, common.HexToAddress(params.EscrowAddr), id)
+	if err != nil {
+		fmt.Printf("[ERRO] Falha ao assinar conclusao da viagem: %v\n", err)
+		return
+	}
+	_ = encoder.Encode(Request{Acao: "CONCLUIR_VIAGEM", ID: id, RawTx: rawTx})
+	var res Resposta
+	if err := decoder.Decode(&res); err != nil {
+		fmt.Println("Erro ao ler resposta:", err)
+		return
+	}
+	fmt.Printf("\n[%s] %s\n", res.Status, res.Message)
+	if res.TxHash != "" {
+		fmt.Printf("TxHash: %s\n", res.TxHash)
+	}
+}
+
 func acaoRegistrarNoShow(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
 	fmt.Print("Informe o ID da reserva/itinerario com ausencia do passageiro (no-show): ")
 	scanner.Scan()

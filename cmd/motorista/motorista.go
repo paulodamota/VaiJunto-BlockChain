@@ -182,12 +182,13 @@ func LoggedIn(user string, carteira *blockchain.Carteira, encoder *json.Encoder,
 		fmt.Println("1. Cadastrar Nova Rota")
 		fmt.Println("2. Remover Uma Rota (Cancelamento On-Chain)")
 		fmt.Println("3. Listar Rotas")
-		fmt.Println("4. Consultar Saldo (VJT)")
-		fmt.Println("5. Registrar No-Show (Ausência no Embarque)")
-		fmt.Println("6. Avaliar Passageiro (Reputação Imutável)")
-		fmt.Println("7. Registrar Denúncia")
-		fmt.Println("8. Consultar Reputação de Usuário")
-		fmt.Println("9. Log Out")
+		fmt.Println("4. Concluir Viagem (Receber Créditos do Escrow)")
+		fmt.Println("5. Consultar Saldo (VJT)")
+		fmt.Println("6. Registrar No-Show (Ausência no Embarque)")
+		fmt.Println("7. Avaliar Passageiro (Reputação Imutável)")
+		fmt.Println("8. Registrar Denúncia")
+		fmt.Println("9. Consultar Reputação de Usuário")
+		fmt.Println("10. Log Out")
 
 		scanner.Scan()
 		input := scanner.Text()
@@ -315,16 +316,18 @@ func LoggedIn(user string, carteira *blockchain.Carteira, encoder *json.Encoder,
 				ImprimirViagens(resp.Viagens)
 			}
 		case "4":
-			acaoConsultarSaldoMoto(encoder, decoder)
+			acaoConcluirViagemMoto(carteira, encoder, decoder, scanner)
 		case "5":
-			acaoRegistrarNoShow(carteira, encoder, decoder, scanner)
+			acaoConsultarSaldoMoto(encoder, decoder)
 		case "6":
-			acaoAvaliarPassageiro(carteira, encoder, decoder, scanner)
+			acaoRegistrarNoShow(carteira, encoder, decoder, scanner)
 		case "7":
-			acaoDenunciarPassageiro(carteira, encoder, decoder, scanner)
+			acaoAvaliarPassageiro(carteira, encoder, decoder, scanner)
 		case "8":
+			acaoDenunciarPassageiro(carteira, encoder, decoder, scanner)
+		case "9":
 			acaoConsultarReputacaoMoto(encoder, decoder, scanner)
-		case "9": //logout
+		case "10": //logout
 			{
 				var req = Request{
 					Acao: "LOG_OUT",

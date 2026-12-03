@@ -237,11 +237,10 @@ func LoggedIn(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *jso
 		fmt.Println("4. Ver notificações")
 		fmt.Println("5. Consultar Saldo (VJT)")
 		fmt.Println("6. Recarregar Créditos (VJT)")
-		fmt.Println("7. Concluir Viagem (Liberar Escrow aos Motoristas)")
-		fmt.Println("8. Avaliar Motorista (Reputação Imutável)")
-		fmt.Println("9. Registrar Denúncia")
-		fmt.Println("10. Consultar Reputação de Usuário")
-		fmt.Println("11. Log Out")
+		fmt.Println("7. Avaliar Motorista (Reputação Imutável)")
+		fmt.Println("8. Registrar Denúncia")
+		fmt.Println("9. Consultar Reputação de Usuário")
+		fmt.Println("10. Log Out")
 
 		scanner.Scan()
 		input := scanner.Text()
@@ -499,14 +498,12 @@ func LoggedIn(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *jso
 		case "6":
 			acaoRecarregarCreditos(encoder, decoder, scanner)
 		case "7":
-			acaoConcluirViagemPass(carteira, encoder, decoder, scanner)
-		case "8":
 			acaoAvaliarUsuarioPass(carteira, encoder, decoder, scanner)
-		case "9":
+		case "8":
 			acaoDenunciarUsuarioPass(carteira, encoder, decoder, scanner)
-		case "10":
+		case "9":
 			acaoConsultarReputacaoPass(encoder, decoder, scanner)
-		case "11": //logout
+		case "10": //logout
 			{
 				var req = Request{
 					Acao: "LOG_OUT",
