@@ -128,15 +128,95 @@ func acaoConcluirViagemPass(carteira *blockchain.Carteira, encoder *json.Encoder
 	}
 }
 
+// selecionarItinerarioEMotoristaPass busca os itinerarios on-chain do passageiro e permite escolher
+// por indice numerado, sem precisar digitar ID ou endereco Ethereum manualmente.
+func selecionarItinerarioEMotoristaPass(encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner, apenasConcluidos bool) (string, string, bool) {
+	_ = encoder.Encode(Request{Acao: "LISTAR_ITINERARIOS_ONCHAIN"})
+	var res Resposta
+	if err := decoder.Decode(&res); err != nil {
+		fmt.Println("Erro ao consultar itinerarios:", err)
+		return "", "", false
+	}
+	if res.Status != "SUCESSO" {
+		fmt.Printf("[%s] %s\n", res.Status, res.Message)
+		return "", "", false
+	}
+
+	var elegiveis []ItinerarioOnChainResumo
+	for _, it := range res.ItinerariosOnChain {
+		if apenasConcluidos && it.Status != "CONCLUIDO" {
+			continue
+		}
+		elegiveis = append(elegiveis, it)
+	}
+
+	if len(elegiveis) == 0 {
+		if apenasConcluidos {
+			fmt.Println("Voce ainda nao possui viagens concluidas para avaliar.")
+		} else {
+			fmt.Println("Nenhum itinerario encontrado na blockchain para sua conta.")
+		}
+		return "", "", false
+	}
+
+	fmt.Println("\nSeus itinerarios registrados na blockchain:")
+	for i, it := range elegiveis {
+		fmt.Printf("  [%d] Status: %-18s | Valor: %.2f VJT | Trechos: %d\n", i+1, it.Status, it.ValorTotalVJT, len(it.Trechos))
+		for j, t := range it.Trechos {
+			rotulo := fmt.Sprintf("Motorista (Empresa %d)", t.EmpresaID)
+			if t.MotoristaNome != "" {
+				rotulo = fmt.Sprintf("%s (Empresa %d)", t.MotoristaNome, t.EmpresaID)
+			}
+			fmt.Printf("       Trecho #%d: %s | %.2f VJT\n", j+1, rotulo, t.ValorVJT)
+		}
+	}
+
+	fmt.Print("Escolha o numero do itinerario (ou 'c' para cancelar): ")
+	numIt, cancelado := LerInt(scanner)
+	if cancelado || numIt < 1 || numIt > len(elegiveis) {
+		fmt.Println("Operação cancelada.")
+		return "", "", false
+	}
+	escolhido := elegiveis[numIt-1]
+
+	// Dedup dos motoristas do itinerario escolhido
+	vistos := make(map[string]bool)
+	var motoristas []TrechoOnChainResumo
+	for _, t := range escolhido.Trechos {
+		if !vistos[t.MotoristaWallet] {
+			vistos[t.MotoristaWallet] = true
+			motoristas = append(motoristas, t)
+		}
+	}
+	if len(motoristas) == 0 {
+		fmt.Println("Nenhum motorista encontrado neste itinerario.")
+		return "", "", false
+	}
+
+	if len(motoristas) == 1 {
+		return escolhido.IDHex, motoristas[0].MotoristaWallet, true
+	}
+
+	fmt.Println("\nEscolha o motorista deste itinerario:")
+	for i, m := range motoristas {
+		rotulo := fmt.Sprintf("Motorista (Empresa %d)", m.EmpresaID)
+		if m.MotoristaNome != "" {
+			rotulo = fmt.Sprintf("%s (Empresa %d)", m.MotoristaNome, m.EmpresaID)
+		}
+		fmt.Printf("  [%d] %s\n", i+1, rotulo)
+	}
+	fmt.Print("Numero do motorista (ou 'c' para cancelar): ")
+	numM, cancelado := LerInt(scanner)
+	if cancelado || numM < 1 || numM > len(motoristas) {
+		fmt.Println("Operação cancelada.")
+		return "", "", false
+	}
+	return escolhido.IDHex, motoristas[numM-1].MotoristaWallet, true
+}
+
 func acaoAvaliarUsuarioPass(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
-	fmt.Print("Informe o ID do itinerario concluido: ")
-	scanner.Scan()
-	id := strings.TrimSpace(scanner.Text())
-	fmt.Print("Informe o endereco Ethereum (0x...) do motorista avaliado: ")
-	scanner.Scan()
-	alvo := strings.TrimSpace(scanner.Text())
-	if !common.IsHexAddress(alvo) {
-		fmt.Println("Endereco Ethereum invalido.")
+	id, alvo, ok := selecionarItinerarioEMotoristaPass(encoder, decoder, scanner, true)
+	if !ok {
 		return
 	}
 	fmt.Print("Informe a nota (1 a 5): ")
@@ -180,14 +260,8 @@ func acaoAvaliarUsuarioPass(carteira *blockchain.Carteira, encoder *json.Encoder
 }
 
 func acaoDenunciarUsuarioPass(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
-	fmt.Print("Informe o ID do itinerario: ")
-	scanner.Scan()
-	id := strings.TrimSpace(scanner.Text())
-	fmt.Print("Informe o endereco Ethereum (0x...) do usuario denunciado: ")
-	scanner.Scan()
-	alvo := strings.TrimSpace(scanner.Text())
-	if !common.IsHexAddress(alvo) {
-		fmt.Println("Endereco Ethereum invalido.")
+	id, alvo, ok := selecionarItinerarioEMotoristaPass(encoder, decoder, scanner, false)
+	if !ok {
 		return
 	}
 	fmt.Print("Descricao da denuncia: ")
@@ -224,7 +298,7 @@ func acaoDenunciarUsuarioPass(carteira *blockchain.Carteira, encoder *json.Encod
 }
 
 func acaoConsultarReputacaoPass(encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
-	fmt.Print("Informe o endereco Ethereum (0x...) para auditar reputacao: ")
+	fmt.Print("Informe o nome de usuario (ou endereco 0x...) para consultar reputacao: ")
 	scanner.Scan()
 	alvo := strings.TrimSpace(scanner.Text())
 	_ = encoder.Encode(Request{Acao: "CONSULTAR_REPUTACAO", AlvoWallet: alvo})

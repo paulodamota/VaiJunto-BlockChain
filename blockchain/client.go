@@ -387,17 +387,11 @@ func nomeTipoOcorrencia(t uint8) string {
 
 // ConsultarItinerario consulta o estado completo e os trechos de um itinerario on-chain.
 func (cb *ClienteBlockchain) ConsultarItinerario(ctx context.Context, id string) (*ItinerarioAuditoria, error) {
-	var idBytes [32]byte
-	if strings.HasPrefix(id, "0x") && len(id) == 66 {
-		b, err := hex.DecodeString(strings.TrimPrefix(id, "0x"))
-		if err != nil {
-			return nil, err
-		}
-		copy(idBytes[:], b)
-	} else {
-		idBytes = ItinerarioIDToBytes32(id)
-	}
+	idBytes := ItinerarioIDToBytes32(id)
+	return cb.consultarItinerarioPorBytes32(ctx, id, idBytes)
+}
 
+func (cb *ClienteBlockchain) consultarItinerarioPorBytes32(ctx context.Context, labelID string, idBytes [32]byte) (*ItinerarioAuditoria, error) {
 	opts := &bind.CallOpts{Context: ctx}
 	it, err := cb.Escrow.Itinerarios(opts, idBytes)
 	if err != nil {
@@ -424,7 +418,7 @@ func (cb *ClienteBlockchain) ConsultarItinerario(ctx context.Context, id string)
 	}
 
 	return &ItinerarioAuditoria{
-		ID:                  id,
+		ID:                  labelID,
 		Passageiro:          it.Passageiro.Hex(),
 		ValorTotalVJT:       CentavosParaReais(it.ValorTotal),
 		HorarioPartidaGeral: it.HorarioPartidaGeral.Int64(),
@@ -433,6 +427,30 @@ func (cb *ClienteBlockchain) ConsultarItinerario(ctx context.Context, id string)
 		FinalizadoEm:        it.FinalizadoEm.Int64(),
 		Trechos:             trechos,
 	}, nil
+}
+
+// ListarItinerariosDoUsuario consulta todos os itinerarios on-chain nos quais o endereco participou.
+func (cb *ClienteBlockchain) ListarItinerariosDoUsuario(ctx context.Context, addr common.Address) ([]ItinerarioAuditoria, error) {
+	opts := &bind.CallOpts{Context: ctx}
+	ids, err := cb.Escrow.ObterItinerariosDoUsuario(opts, addr)
+	if err != nil {
+		return nil, err
+	}
+	vistos := make(map[[32]byte]bool)
+	res := make([]ItinerarioAuditoria, 0, len(ids))
+	for _, idBytes := range ids {
+		if vistos[idBytes] {
+			continue
+		}
+		vistos[idBytes] = true
+		idHex := "0x" + hex.EncodeToString(idBytes[:])
+		it, err := cb.consultarItinerarioPorBytes32(ctx, idHex, idBytes)
+		if err != nil {
+			continue
+		}
+		res = append(res, *it)
+	}
+	return res, nil
 }
 
 // ConsultarReputacao consulta a reputacao publica, avaliacoes e ocorrencias de qualquer usuario.

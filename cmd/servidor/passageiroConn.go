@@ -124,6 +124,9 @@ func PassageiroConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 		case "CONSULTAR_REPUTACAO":
 			res = handleConsultarReputacao(req.AlvoWallet)
 
+		case "LISTAR_ITINERARIOS_ONCHAIN":
+			res = handleListarItinerariosOnChain(user, false)
+
 		case "LISTAR_RESERVAS":
 			{
 				ReservasPass.mu.Lock()

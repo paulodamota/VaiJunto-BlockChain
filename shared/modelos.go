@@ -38,6 +38,23 @@ type ReputacaoResumo struct {
 	Detalhes         []string `json:"detalhes,omitempty"`
 }
 
+type TrechoOnChainResumo struct {
+	MotoristaNome   string  `json:"motorista_nome,omitempty"`
+	MotoristaWallet string  `json:"motorista_wallet"`
+	EmpresaID       uint8   `json:"empresa_id"`
+	ValorVJT        float64 `json:"valor_vjt"`
+	Concluido       bool    `json:"concluido"`
+}
+
+type ItinerarioOnChainResumo struct {
+	IDHex            string                `json:"id_hex"`
+	Status           string                `json:"status"`
+	PassageiroNome   string                `json:"passageiro_nome,omitempty"`
+	PassageiroWallet string                `json:"passageiro_wallet"`
+	ValorTotalVJT    float64               `json:"valor_total_vjt"`
+	Trechos          []TrechoOnChainResumo `json:"trechos"`
+}
+
 type Resposta struct {
 	Status  string `json:"status"`
 	Message string `json:"message"`
@@ -46,14 +63,15 @@ type Resposta struct {
 	Viagens      []ViagemData `json:"trechos,omitempty"`
 
 	// Campos de resposta blockchain (Problema 3)
-	SaldoVJT      float64          `json:"saldo_vjt,omitempty"`
-	TxHash        string           `json:"tx_hash,omitempty"`
-	Nonce         uint64           `json:"nonce,omitempty"`
-	ChainID       int64            `json:"chain_id,omitempty"`
-	EscrowAddr    string           `json:"escrow_addr,omitempty"`
-	ReputacaoAddr string           `json:"reputacao_addr,omitempty"`
-	TransacaoID   string           `json:"transacao_id,omitempty"`
-	Reputacao     *ReputacaoResumo `json:"reputacao,omitempty"`
+	SaldoVJT           float64                   `json:"saldo_vjt,omitempty"`
+	TxHash             string                    `json:"tx_hash,omitempty"`
+	Nonce              uint64                    `json:"nonce,omitempty"`
+	ChainID            int64                     `json:"chain_id,omitempty"`
+	EscrowAddr         string                    `json:"escrow_addr,omitempty"`
+	ReputacaoAddr      string                    `json:"reputacao_addr,omitempty"`
+	TransacaoID        string                    `json:"transacao_id,omitempty"`
+	Reputacao          *ReputacaoResumo          `json:"reputacao,omitempty"`
+	ItinerariosOnChain []ItinerarioOnChainResumo `json:"itinerarios_onchain,omitempty"`
 }
 
 /*

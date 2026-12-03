@@ -202,13 +202,93 @@ func submeterRawTxAutenticada(user string, ehMotorista bool, rawTxHex string) (s
 	return txHash.Hex(), nil
 }
 
-// handleConsultarReputacao consulta a reputacao publica e imutavel de qualquer endereco na blockchain.
-func handleConsultarReputacao(alvoWallet string) Resposta {
+// buscarNomePorWallet tenta resolver o nome amigavel de um usuario local a partir do endereco Ethereum.
+func buscarNomePorWallet(wallet string) string {
+	var encontrado string
+	Motoristas.Range(func(k, v interface{}) bool {
+		if strings.EqualFold(v.(*Usuario).Wallet, wallet) {
+			encontrado = k.(string)
+			return false
+		}
+		return true
+	})
+	if encontrado != "" {
+		return encontrado
+	}
+	Passageiros.Range(func(k, v interface{}) bool {
+		if strings.EqualFold(v.(*Usuario).Wallet, wallet) {
+			encontrado = k.(string)
+			return false
+		}
+		return true
+	})
+	return encontrado
+}
+
+// handleListarItinerariosOnChain consulta diretamente na blockchain todos os itinerarios em que o usuario participou.
+// Permite que o CLI ofereca selecao numerada para avaliar ou denunciar sem que o usuario precise digitar enderecos 0x.
+func handleListarItinerariosOnChain(user string, ehMotorista bool) Resposta {
 	if clienteBC == nil {
 		return Resposta{Status: "FALHA", Message: "Blockchain nao habilitada neste servidor."}
 	}
+	wallet := obterWalletUsuario(user, ehMotorista)
+	if !common.IsHexAddress(wallet) {
+		return Resposta{Status: "FALHA", Message: "Usuario nao possui carteira Ethereum vinculada."}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	lista, err := clienteBC.ListarItinerariosDoUsuario(ctx, common.HexToAddress(wallet))
+	if err != nil {
+		return Resposta{Status: "FALHA", Message: fmt.Sprintf("Erro ao listar itinerarios na blockchain: %v", err)}
+	}
+
+	resumos := make([]ItinerarioOnChainResumo, 0, len(lista))
+	for _, it := range lista {
+		trechos := make([]TrechoOnChainResumo, 0, len(it.Trechos))
+		for _, t := range it.Trechos {
+			trechos = append(trechos, TrechoOnChainResumo{
+				MotoristaNome:   buscarNomePorWallet(t.Motorista),
+				MotoristaWallet: t.Motorista,
+				EmpresaID:       t.EmpresaID,
+				ValorVJT:        t.ValorVJT,
+				Concluido:       t.Concluido,
+			})
+		}
+		resumos = append(resumos, ItinerarioOnChainResumo{
+			IDHex:            it.ID,
+			Status:           it.Status,
+			PassageiroNome:   buscarNomePorWallet(it.Passageiro),
+			PassageiroWallet: it.Passageiro,
+			ValorTotalVJT:    it.ValorTotalVJT,
+			Trechos:          trechos,
+		})
+	}
+
+	return Resposta{
+		Status:             "SUCESSO",
+		Message:            fmt.Sprintf("%d itinerario(s) encontrado(s) na blockchain.", len(resumos)),
+		ItinerariosOnChain: resumos,
+	}
+}
+
+// handleConsultarReputacao consulta a reputacao publica e imutavel de qualquer usuario (aceita nome local ou endereco 0x...).
+func handleConsultarReputacao(alvo string) Resposta {
+	if clienteBC == nil {
+		return Resposta{Status: "FALHA", Message: "Blockchain nao habilitada neste servidor."}
+	}
+	alvoWallet := strings.TrimSpace(alvo)
 	if !common.IsHexAddress(alvoWallet) {
-		return Resposta{Status: "FALHA", Message: "Endereco Ethereum invalido."}
+		// Tenta resolver pelo nome de usuario local (motorista ou passageiro)
+		if w := obterWalletUsuario(alvoWallet, true); common.IsHexAddress(w) {
+			alvoWallet = w
+		} else if w := obterWalletUsuario(alvoWallet, false); common.IsHexAddress(w) {
+			alvoWallet = w
+		}
+	}
+	if !common.IsHexAddress(alvoWallet) {
+		return Resposta{Status: "FALHA", Message: "Usuario ou endereco Ethereum nao encontrado."}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

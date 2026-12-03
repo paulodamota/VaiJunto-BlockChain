@@ -203,6 +203,9 @@ func MotoristaConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 		case "CONSULTAR_REPUTACAO":
 			res = handleConsultarReputacao(req.AlvoWallet)
 
+		case "LISTAR_ITINERARIOS_ONCHAIN":
+			res = handleListarItinerariosOnChain(user, true)
+
 		case "LISTAR_ROTAS":
 			{
 				ViagensMoto.mu.Lock()

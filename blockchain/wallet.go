@@ -106,8 +106,17 @@ func VerificarAssinatura(mensagem, assinaturaHex, enderecoEsperado string) bool 
 }
 
 // ItinerarioIDToBytes32 converte o ID string (UUID do 2PC) em um bytes32 deterministico para os contratos.
+// Se o id ja for um hash bytes32 em hex ("0x" + 64 chars hex), decodifica diretamente sem aplicar novo hash.
 func ItinerarioIDToBytes32(id string) [32]byte {
-	return crypto.Keccak256Hash([]byte(id))
+	limpo := strings.TrimSpace(id)
+	if strings.HasPrefix(limpo, "0x") && len(limpo) == 66 {
+		if b, err := hex.DecodeString(limpo[2:]); err == nil && len(b) == 32 {
+			var out [32]byte
+			copy(out[:], b)
+			return out
+		}
+	}
+	return crypto.Keccak256Hash([]byte(limpo))
 }
 
 // ReaisParaCentavos converte um valor em float64 (ex.: 45.50) para centavos de VJT (*big.Int = 4550).
