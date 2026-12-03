@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
+	"time"
 
 	. "vaijunto/shared"
 )
@@ -115,14 +117,42 @@ func MotoristaConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 					}
 					ViagensMoto.mu.Unlock()
 
+					// Verifica na blockchain se TODOS os trechos do itinerario ja foram concluidos
+					itinerarioFinalizado := true
+					if clienteBC != nil {
+						ctxIt, cancelIt := context.WithTimeout(context.Background(), 10*time.Second)
+						if itInfo, errIt := clienteBC.ConsultarItinerario(ctxIt, req.ID); errIt == nil {
+							itinerarioFinalizado = (itInfo.Status == "CONCLUIDO")
+						}
+						cancelIt()
+					}
+
 					if viagemAlvoID != "" {
-						okRem, msgRem := ConcluirViagem2PC(user, viagemAlvoID)
-						log.Printf("[CONCLUIR VIAGEM] Viagem %s removida apos conclusao (ok=%t): %s", viagemAlvoID, okRem, msgRem)
+						if itinerarioFinalizado {
+							// Ultimo motorista concluiu: remove a viagem, encerra a reserva do passageiro e notifica via 2PC
+							okRem, msgRem := ConcluirViagem2PC(user, viagemAlvoID)
+							log.Printf("[CONCLUIR VIAGEM] Itinerario finalizado; viagem %s removida via 2PC (ok=%t): %s", viagemAlvoID, okRem, msgRem)
+						} else {
+							// Ainda faltam outros motoristas: remove apenas a viagem deste motorista localmente, mantendo a reserva ativa
+							ViagensMoto.mu.Lock()
+							vLocal := ViagensMoto.Viagens[user][viagemAlvoID]
+							delete(ViagensMoto.Viagens[user], viagemAlvoID)
+							ViagensMoto.mu.Unlock()
+							if vLocal != nil {
+								grafo.RemoverViagemMotorista(vLocal)
+							}
+							log.Printf("[CONCLUIR VIAGEM] Trecho do motorista '%s' concluido (viagem %s removida localmente); aguardando demais motoristas.", user, viagemAlvoID)
+						}
+					}
+
+					msgConclusao := "Viagem concluida e removida! Creditos liberados atomicamente a todos os motoristas."
+					if !itinerarioFinalizado {
+						msgConclusao = "Seu trecho foi concluido e sua viagem removida! Os creditos permanecerao no Escrow ate que os demais motoristas concluam seus trechos."
 					}
 
 					res = Resposta{
 						Status:  "SUCESSO",
-						Message: "Viagem concluida e removida! Creditos liberados atomicamente aos motoristas.",
+						Message: msgConclusao,
 						TxHash:  txHash,
 					}
 				}

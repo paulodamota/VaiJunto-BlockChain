@@ -84,8 +84,12 @@ func main() {
 		}
 		fmt.Printf("Trechos (%d):\n", len(it.Trechos))
 		for i, t := range it.Trechos {
-			fmt.Printf("  #%d | Empresa %d | Motorista %s | Valor: %.2f VJT | Partida: %s\n",
-				i+1, t.EmpresaID, t.Motorista, t.ValorVJT, time.Unix(t.HorarioPartida, 0).Format(time.RFC3339))
+			estadoTrecho := "PENDENTE"
+			if t.Concluido {
+				estadoTrecho = "CONCLUIDO"
+			}
+			fmt.Printf("  #%d [%s] | Empresa %d | Motorista %s | Valor: %.2f VJT | Partida: %s\n",
+				i+1, estadoTrecho, t.EmpresaID, t.Motorista, t.ValorVJT, time.Unix(t.HorarioPartida, 0).Format(time.RFC3339))
 		}
 
 	case "usuario":

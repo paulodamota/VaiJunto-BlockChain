@@ -22,6 +22,7 @@ contract VaiJuntoEscrow {
         uint256 valor;         // em centavos de VJT (decimals = 2)
         uint8 empresaId;       // 1=SE, 2=BA, 3=MG
         uint256 horarioPartida; // Unix timestamp
+        bool concluido;        // marcado quando o motorista deste trecho conclui sua parte
     }
 
     struct Itinerario {
@@ -52,6 +53,12 @@ contract VaiJuntoEscrow {
         uint256 valorTotal,
         uint256 horarioPartidaGeral,
         uint256 qtdTrechos
+    );
+    event TrechoConcluido(
+        bytes32 indexed itinerarioId,
+        address indexed motorista,
+        uint256 trechosConcluidos,
+        uint256 totalTrechos
     );
     event ViagemConcluida(
         bytes32 indexed itinerarioId,
@@ -119,7 +126,8 @@ contract VaiJuntoEscrow {
                     motorista: motoristas[i],
                     valor: valores[i],
                     empresaId: empresaIds[i],
-                    horarioPartida: horariosPartida[i]
+                    horarioPartida: horariosPartida[i],
+                    concluido: false
                 })
             );
         }
@@ -146,27 +154,42 @@ contract VaiJuntoEscrow {
         emit ReservaCriada(id, msg.sender, total, menorHorario, n);
     }
 
-    /// @notice Conclui a viagem e distribui o valor bloqueado ATOMICAMENTE entre todos os motoristas dos trechos.
-    /// @dev Somente um motorista participante do itinerario pode concluir a viagem e liberar os creditos do Escrow.
+    /// @notice Marca os trechos do motorista chamador como concluidos.
+    /// @dev Os creditos permanecem retidos no Escrow ate que TODOS os trechos do itinerario sejam concluidos.
+    ///      Quando o ultimo motorista conclui seu trecho, o pagamento e distribuido ATOMICAMENTE a todos.
     function concluirViagem(bytes32 id) external {
         Itinerario storage it = itinerarios[id];
         require(it.status == StatusItinerario.RESERVADO, "ESCROW: itinerario nao esta reservado");
-        require(
-            _ehMotoristaDoItinerario(id, msg.sender),
-            "ESCROW: apenas motorista do itinerario pode concluir a viagem"
-        );
 
-        // Checks-Effects-Interactions: atualiza estado antes das transferencias
-        it.status = StatusItinerario.CONCLUIDO;
-        it.finalizadoEm = block.timestamp;
-
-        // Distribuicao atomica: se qualquer transferencia falhar, toda a transacao sofre revert
         TrechoOnChain[] storage trechos = trechosPorItinerario[id];
+        bool marcouAlgum = false;
+        uint256 qtdConcluidos = 0;
+
         for (uint256 i = 0; i < trechos.length; i++) {
-            require(token.transfer(trechos[i].motorista, trechos[i].valor), "ESCROW: falha no repasse ao motorista");
+            if (trechos[i].motorista == msg.sender && !trechos[i].concluido) {
+                trechos[i].concluido = true;
+                marcouAlgum = true;
+            }
+            if (trechos[i].concluido) {
+                qtdConcluidos++;
+            }
         }
 
-        emit ViagemConcluida(id, msg.sender, it.valorTotal);
+        require(marcouAlgum, "ESCROW: motorista sem trecho pendente neste itinerario");
+        emit TrechoConcluido(id, msg.sender, qtdConcluidos, trechos.length);
+
+        // So libera os creditos quando TODOS os trechos do itinerario estiverem concluidos
+        if (qtdConcluidos == trechos.length) {
+            it.status = StatusItinerario.CONCLUIDO;
+            it.finalizadoEm = block.timestamp;
+
+            // Distribuicao atomica: ou todos os motoristas recebem juntos, ou a transacao inteira reverte
+            for (uint256 i = 0; i < trechos.length; i++) {
+                require(token.transfer(trechos[i].motorista, trechos[i].valor), "ESCROW: falha no repasse ao motorista");
+            }
+
+            emit ViagemConcluida(id, msg.sender, it.valorTotal);
+        }
     }
 
     /// @notice Cancela a reserva por iniciativa do passageiro aplicando as regras do consorcio on-chain.

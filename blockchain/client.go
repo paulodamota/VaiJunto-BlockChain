@@ -49,6 +49,7 @@ type TrechoAuditoria struct {
 	ValorVJT       float64 `json:"valor_vjt"`
 	EmpresaID      uint8   `json:"empresa_id"`
 	HorarioPartida int64   `json:"horario_partida"`
+	Concluido      bool    `json:"concluido"`
 }
 
 // ItinerarioAuditoria representa o estado completo de um itinerario consultado diretamente na blockchain.
@@ -418,6 +419,7 @@ func (cb *ClienteBlockchain) ConsultarItinerario(ctx context.Context, id string)
 			ValorVJT:       CentavosParaReais(t.Valor),
 			EmpresaID:      t.EmpresaId,
 			HorarioPartida: t.HorarioPartida.Int64(),
+			Concluido:      t.Concluido,
 		})
 	}
 

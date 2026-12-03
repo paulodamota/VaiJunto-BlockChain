@@ -135,7 +135,7 @@ func TestBlockchain_EscrowEDistribuicaoAtomicaMultiEmpresa(t *testing.T) {
 	defer amb.sim.Close()
 
 	passageiro, motoSE, motoBA := users[0], users[1], users[2]
-	authPass, authMotoSE := auths[0], auths[1]
+	authPass, authMotoSE, authMotoBA := auths[0], auths[1], auths[2]
 
 	// Passageiro recarrega 200 VJT
 	amb.mint(t, passageiro.Endereco, 200.00)
@@ -171,14 +171,35 @@ func TestBlockchain_EscrowEDistribuicaoAtomicaMultiEmpresa(t *testing.T) {
 		t.Fatalf("motoSE nao deveria receber antes da conclusao, tem %.2f", got)
 	}
 
-	// Passageiro NAO pode concluir a viagem: somente um motorista do itinerario pode concluir e liberar o Escrow
+	// Passageiro NAO pode concluir a viagem: somente motoristas do itinerario podem concluir seus trechos
 	if _, err := amb.escrow.ConcluirViagem(authPass, id); err == nil {
 		t.Fatal("passageiro nao deveria conseguir concluir a viagem")
 	}
 
-	// Conclusao da viagem pelo motorista -> distribuicao atomica para motoSE (75.00) e motoBA (50.00)
+	// Motorista SE conclui o trecho 1 -> sucesso, MAS creditos continuam retidos no Escrow ate Motorista BA concluir
 	if _, err := amb.escrow.ConcluirViagem(authMotoSE, id); err != nil {
-		t.Fatalf("concluirViagem pelo motorista falhou: %v", err)
+		t.Fatalf("concluirViagem pelo motoSE falhou: %v", err)
+	}
+	amb.sim.Commit()
+
+	if got := amb.saldo(t, motoSE.Endereco); got != 0.00 {
+		t.Fatalf("motoSE nao deveria receber antes de todos os trechos concluirem, recebeu %.2f", got)
+	}
+	if got := amb.saldo(t, motoBA.Endereco); got != 0.00 {
+		t.Fatalf("motoBA nao deveria receber antes de todos os trechos concluirem, recebeu %.2f", got)
+	}
+	if got := amb.saldo(t, amb.escrowAddr); got != 125.00 {
+		t.Fatalf("escrow deveria manter 125.00 retidos ate o ultimo trecho, tem %.2f", got)
+	}
+
+	// Motorista SE nao pode concluir o mesmo trecho duas vezes
+	if _, err := amb.escrow.ConcluirViagem(authMotoSE, id); err == nil {
+		t.Fatal("motoSE nao deveria conseguir concluir o mesmo trecho duas vezes")
+	}
+
+	// Motorista BA conclui o ultimo trecho -> distribuicao atomica para motoSE (75.00) e motoBA (50.00)
+	if _, err := amb.escrow.ConcluirViagem(authMotoBA, id); err != nil {
+		t.Fatalf("concluirViagem pelo motoBA falhou: %v", err)
 	}
 	amb.sim.Commit()
 
