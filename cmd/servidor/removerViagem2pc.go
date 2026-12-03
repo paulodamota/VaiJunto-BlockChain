@@ -15,6 +15,16 @@ import (
 )
 
 func RemoverViagem2PC(driver string, viagemID string) (bool, string) {
+	return removerOuConcluirViagem2PC(driver, viagemID, false)
+}
+
+// ConcluirViagem2PC remove a viagem do grafo e das listas ativas apos conclusao confirmada na blockchain,
+// notificando os passageiros de que a viagem foi concluida (e nao cancelada).
+func ConcluirViagem2PC(driver string, viagemID string) (bool, string) {
+	return removerOuConcluirViagem2PC(driver, viagemID, true)
+}
+
+func removerOuConcluirViagem2PC(driver string, viagemID string, concluida bool) (bool, string) {
 	ViagensMoto.mu.Lock()
 	viagem, existe := ViagensMoto.Viagens[driver][viagemID]
 	ViagensMoto.mu.Unlock()
@@ -162,6 +172,7 @@ func RemoverViagem2PC(driver string, viagemID string) (bool, string) {
 				commitComRetry(url+"/viagem/cancelar/commit", PacoteHttp{
 					TransacaoID: transacaoID,
 					Motorista:   driver,
+					Concluida:   concluida,
 				}, transacaoID, i+1)
 			}(i, url)
 		}
@@ -304,7 +315,12 @@ func handlePostViagemCancelarCommit(w http.ResponseWriter, r *http.Request) {
 
 	for _, rc := range reservas {
 		if p, ok := Passageiros.Load(rc.User); ok {
-			msg := fmt.Sprintf("Sua reserva de ID '%s' foi cancelada pois o motorista '%s' cancelou a viagem!\n Em breve você receberá reembolso de sua reserva. Agradecemos a compreensão!\n", rc.ReservaID, req.Motorista)
+			var msg string
+			if req.Concluida {
+				msg = fmt.Sprintf("Sua reserva de ID '%s' foi concluída pelo motorista '%s'! Os créditos do Escrow foram liberados e você já pode avaliar a viagem.\n", rc.ReservaID, req.Motorista)
+			} else {
+				msg = fmt.Sprintf("Sua reserva de ID '%s' foi cancelada pois o motorista '%s' cancelou a viagem!\n Em breve você receberá reembolso de sua reserva. Agradecemos a compreensão!\n", rc.ReservaID, req.Motorista)
+			}
 			p.(*Usuario).AdicionarNotificacao(msg)
 		}
 	}

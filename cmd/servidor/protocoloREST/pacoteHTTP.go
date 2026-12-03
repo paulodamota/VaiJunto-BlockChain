@@ -14,6 +14,7 @@ type PacoteHttp struct {
 
 	Reservas  []ReservaChave `json:"reservas,omitempty"`
 	Motorista string         `json:"motorista,omitempty"`
+	Concluida bool           `json:"concluida,omitempty"`
 
 	Voto bool `json:"voto,omitempty"`
 

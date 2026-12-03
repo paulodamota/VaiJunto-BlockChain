@@ -88,9 +88,41 @@ func MotoristaConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 				if errTx != nil {
 					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Falha ao concluir viagem na blockchain: %v", errTx)}
 				} else {
+					// Localiza a viagem do motorista associada a reserva concluida e remove do grafo/listas ativas via 2PC
+					var viagemAlvoID string
+					ViagensMoto.mu.Lock()
+					for vid, v := range ViagensMoto.Viagens[user] {
+						if vid == req.ID {
+							viagemAlvoID = vid
+							break
+						}
+						for _, t := range v.Trechos {
+							t.mu.Lock()
+							for _, rc := range t.ReservasAssociadasIDS {
+								if rc.ReservaID == req.ID {
+									viagemAlvoID = vid
+									break
+								}
+							}
+							t.mu.Unlock()
+							if viagemAlvoID != "" {
+								break
+							}
+						}
+						if viagemAlvoID != "" {
+							break
+						}
+					}
+					ViagensMoto.mu.Unlock()
+
+					if viagemAlvoID != "" {
+						okRem, msgRem := ConcluirViagem2PC(user, viagemAlvoID)
+						log.Printf("[CONCLUIR VIAGEM] Viagem %s removida apos conclusao (ok=%t): %s", viagemAlvoID, okRem, msgRem)
+					}
+
 					res = Resposta{
 						Status:  "SUCESSO",
-						Message: "Viagem concluida! Creditos liberados atomicamente aos motoristas.",
+						Message: "Viagem concluida e removida! Creditos liberados atomicamente aos motoristas.",
 						TxHash:  txHash,
 					}
 				}
