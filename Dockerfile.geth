@@ -1,6 +1,27 @@
-FROM ethereum/client-go:v1.13.15
+# Build customizado do go-ethereum v1.13.15 com tolerancia de 5 minutos (300s) para clock skew
+# entre maquinas do laboratorio sem NTP/sudo, mantendo o consenso Clique PoA (period = 2s).
+FROM golang:1.21-alpine AS builder
 
-# Copia arquivos da rede privada (genesis, keys, enodes, senha e script de inicializacao)
+RUN apk add --no-cache git ca-certificates
+
+WORKDIR /src
+RUN git clone --depth 1 --branch v1.13.15 https://github.com/ethereum/go-ethereum.git .
+
+# 1) Aumenta tolerancia de blocos futuros de 0s/30s para 300s (5 min) no Clique e no BlockChain
+# 2) Limita o delay de selagem do Clique ao periodo configurado quando o relogio local esta atrasado
+RUN sed -i 's/if header.Time > uint64(time.Now().Unix()) {/if header.Time > uint64(time.Now().Unix()+300) {/' consensus/clique/clique.go && \
+    sed -i 's/maxTimeFutureBlocks = 30/maxTimeFutureBlocks = 300/' core/blockchain.go && \
+    sed -i 's/delay := time.Unix(int64(header.Time), 0).Sub(time.Now())/delay := time.Unix(int64(header.Time), 0).Sub(time.Now()); if maxD := time.Duration(c.config.Period) * time.Second; delay > maxD { delay = maxD }/' consensus/clique/clique.go && \
+    grep -q 'time.Now().Unix()+300' consensus/clique/clique.go && \
+    grep -q 'maxTimeFutureBlocks = 300' core/blockchain.go && \
+    grep -q 'delay > maxD' consensus/clique/clique.go
+
+RUN CGO_ENABLED=0 go build -o /usr/local/bin/geth ./cmd/geth
+
+FROM alpine:latest
+RUN apk add --no-cache ca-certificates
+
+COPY --from=builder /usr/local/bin/geth /usr/local/bin/geth
 COPY blockchain/network/ /network/
 RUN chmod +x /network/entrypoint-geth.sh
 
