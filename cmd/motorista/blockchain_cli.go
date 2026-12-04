@@ -75,54 +75,52 @@ func acaoConsultarSaldoMoto(encoder *json.Encoder, decoder *json.Decoder) {
 }
 
 func acaoConcluirViagemMoto(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, scanner *bufio.Scanner) {
-	// Lista as rotas do motorista para mostrar facilmente os IDs das reservas associadas
-	_ = encoder.Encode(Request{Acao: "LISTAR_ROTAS"})
-	var resRotas Resposta
-	if err := decoder.Decode(&resRotas); err == nil && resRotas.Status == "SUCESSO" {
-		vistos := make(map[string]bool)
-		var reservas []ReservaChave
-		for _, v := range resRotas.Viagens {
-			for _, t := range v.Trechos {
-				for _, rc := range t.ViagensAssociadasIDS {
-					if rc.ReservaID != "" && !vistos[rc.ReservaID] {
-						vistos[rc.ReservaID] = true
-						reservas = append(reservas, rc)
-					}
-				}
+	// 1. Consulta diretamente na blockchain os itinerarios RESERVADOS em que este motorista tem trecho pendente
+	_ = encoder.Encode(Request{Acao: "LISTAR_ITINERARIOS_ONCHAIN"})
+	var resBC Resposta
+	if err := decoder.Decode(&resBC); err == nil && resBC.Status == "SUCESSO" {
+		var pendentes []ItinerarioOnChainResumo
+		for _, it := range resBC.ItinerariosOnChain {
+			if it.Status != "RESERVADO" {
+				continue
 			}
-		}
-		if len(reservas) > 0 {
-			fmt.Println("\nReservas associadas às suas viagens:")
-			for idx, rc := range reservas {
-				fmt.Printf("  [%d] ID: %s | Passageiro: %s (Empresa %d)\n", idx+1, rc.ReservaID, rc.User, rc.Servidor)
-			}
-			fmt.Print("Digite o número da reserva (ou cole o ID diretamente, ou 'c' para cancelar): ")
-			scanner.Scan()
-			entrada := strings.TrimSpace(scanner.Text())
-			if strings.EqualFold(entrada, "c") || entrada == "" {
-				fmt.Println("Operação cancelada.")
-				return
-			}
-			id := entrada
-			for idx, rc := range reservas {
-				if entrada == fmt.Sprintf("%d", idx+1) {
-					id = rc.ReservaID
+			temPendente := false
+			for _, t := range it.Trechos {
+				if strings.EqualFold(t.MotoristaWallet, carteira.Endereco.Hex()) && !t.Concluido {
+					temPendente = true
 					break
 				}
 			}
-			executarConcluirViagemMoto(carteira, encoder, decoder, id)
+			if temPendente {
+				pendentes = append(pendentes, it)
+			}
+		}
+
+		if len(pendentes) == 0 {
+			fmt.Println("\nVoce nao possui nenhuma viagem reservada pendente de conclusao.")
 			return
 		}
-	}
 
-	fmt.Print("Informe o ID da reserva/itinerario a concluir (ou 'c' para cancelar): ")
-	scanner.Scan()
-	id := strings.TrimSpace(scanner.Text())
-	if id == "" || strings.EqualFold(id, "c") {
-		fmt.Println("Operação cancelada.")
+		fmt.Println("\nViagens reservadas pendentes de conclusao:")
+		for idx, it := range pendentes {
+			rotuloPass := it.PassageiroWallet
+			if it.PassageiroNome != "" {
+				rotuloPass = it.PassageiroNome
+			}
+			fmt.Printf("  [%d] Passageiro: %s | Valor total: %.2f VJT | Trechos: %d\n",
+				idx+1, rotuloPass, it.ValorTotalVJT, len(it.Trechos))
+		}
+		fmt.Print("Escolha o numero da viagem a concluir (ou 'c' para cancelar): ")
+		num, cancelado := LerInt(scanner)
+		if cancelado || num < 1 || num > len(pendentes) {
+			fmt.Println("Operação cancelada.")
+			return
+		}
+		executarConcluirViagemMoto(carteira, encoder, decoder, pendentes[num-1].IDHex)
 		return
 	}
-	executarConcluirViagemMoto(carteira, encoder, decoder, id)
+
+	fmt.Println("[FALHA] Nao foi possivel listar as viagens pendentes na blockchain.")
 }
 
 func executarConcluirViagemMoto(carteira *blockchain.Carteira, encoder *json.Encoder, decoder *json.Decoder, id string) {
