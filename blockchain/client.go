@@ -126,6 +126,29 @@ func CarregarContractsConfig(caminho string) (ContractsConfig, error) {
 	return cfg, nil
 }
 
+// ContratosDeterministicosPadrao deriva os enderecos dos 3 contratos a partir do Signer 1 (nonces 0, 1 e 2).
+// Como o CREATE do Ethereum e deterministico (keccak256(RLP(deployer, nonce))), as Maquinas 2 e 3
+// conseguem descobrir os contratos automaticamente mesmo sem copiar o contracts.json da Maquina 1.
+func ContratosDeterministicosPadrao(nodesPath string) (ContractsConfig, error) {
+	dados, err := os.ReadFile(nodesPath)
+	if err != nil {
+		return ContractsConfig{}, fmt.Errorf("erro ao ler nodes.json (%s): %w", nodesPath, err)
+	}
+	var nodes []NodeConfig
+	if err := json.Unmarshal(dados, &nodes); err != nil || len(nodes) == 0 {
+		return ContractsConfig{}, fmt.Errorf("nodes.json invalido")
+	}
+	deployer := common.HexToAddress(nodes[0].SignerAddress)
+	return ContractsConfig{
+		ChainID:                    13370,
+		TokenAddress:               crypto.CreateAddress(deployer, 0).Hex(),
+		ReputacaoAddress:           crypto.CreateAddress(deployer, 1).Hex(),
+		EscrowAddress:              crypto.CreateAddress(deployer, 2).Hex(),
+		JanelaCancelamentoGratuito: 120,
+		PercentualRetencaoTardia:   30,
+	}, nil
+}
+
 // CarregarChaveEmpresa carrega a chave privada do signer da empresa (1=SE, 2=BA, 3=MG) em nodes.json.
 func CarregarChaveEmpresa(nodesPath string, servidorID int) (string, error) {
 	dados, err := os.ReadFile(nodesPath)

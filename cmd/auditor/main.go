@@ -20,6 +20,7 @@ import (
 func main() {
 	rpcURL := flag.String("rpc", "http://127.0.0.1:8545", "URL JSON-RPC de qualquer no Geth do consorcio")
 	contractsFile := flag.String("contracts", filepath.Join("blockchain", "network", "contracts.json"), "Arquivo contracts.json")
+	nodesFile := flag.String("nodes", filepath.Join("blockchain", "network", "nodes.json"), "Arquivo nodes.json (fallback deterministico)")
 	flag.Parse()
 
 	args := flag.Args()
@@ -28,7 +29,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	cb, err := blockchain.NovoCliente(*rpcURL, *contractsFile, "")
+	contractsCfg, err := blockchain.CarregarContractsConfig(*contractsFile)
+	if err != nil {
+		contractsCfg, err = blockchain.ContratosDeterministicosPadrao(*nodesFile)
+		if err != nil {
+			log.Fatalf("Falha ao carregar enderecos dos contratos: %v", err)
+		}
+	}
+
+	cb, err := blockchain.NovoClienteComEnderecos(*rpcURL, contractsCfg, "")
 	if err != nil {
 		log.Fatalf("Falha ao conectar no no Geth (%s): %v", *rpcURL, err)
 	}

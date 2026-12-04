@@ -29,10 +29,22 @@ func InicializarBlockchain() {
 		log.Printf("[BLOCKCHAIN] Aviso ao carregar chave da empresa %d: %v", cfg.ServidorID, err)
 	}
 
+	// Carrega contracts.json local; se nao existir (ex.: Maquina 2 ou 3 que nao rodou deploy),
+	// deriva os enderecos deterministicamente via CREATE (Signer 1, nonces 0, 1 e 2).
+	contractsCfg, errCfg := blockchain.CarregarContractsConfig(cfg.ContractsFile)
+	if errCfg != nil {
+		log.Printf("[BLOCKCHAIN] %s nao encontrado localmente; usando enderecos deterministicos do primeiro deploy.", cfg.ContractsFile)
+		contractsCfg, errCfg = blockchain.ContratosDeterministicosPadrao(cfg.NodesFile)
+		if errCfg != nil {
+			log.Printf("[BLOCKCHAIN] ERRO ao derivar enderecos dos contratos: %v", errCfg)
+			return
+		}
+	}
+
 	// Tenta conectar com retry curto para aguardar inicializacao do container Geth
 	var lastErr error
 	for tentativa := 1; tentativa <= 10; tentativa++ {
-		cb, err := blockchain.NovoCliente(cfg.GethRPCURL, cfg.ContractsFile, privHex)
+		cb, err := blockchain.NovoClienteComEnderecos(cfg.GethRPCURL, contractsCfg, privHex)
 		if err == nil {
 			clienteBC = cb
 			log.Printf("[BLOCKCHAIN] Conectado ao no Geth %s (chainId=%s | Token=%s | Escrow=%s | Reputacao=%s)",
