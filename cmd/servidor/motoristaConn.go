@@ -2,14 +2,11 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
-	"strings"
 	"time"
 
-	"vaijunto/blockchain"
 	. "vaijunto/shared"
 )
 
@@ -94,7 +91,6 @@ func MotoristaConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 					res = Resposta{Status: "FALHA", Message: fmt.Sprintf("Falha ao concluir viagem na blockchain: %v", errTx)}
 				} else {
 					// Localiza a viagem do motorista associada a reserva concluida e remove do grafo/listas ativas via 2PC
-					// (aceita tanto o UUID original quanto o hash bytes32 0x... retornado pela blockchain)
 					var viagemAlvoID string
 					ViagensMoto.mu.Lock()
 					for vid, v := range ViagensMoto.Viagens[user] {
@@ -105,9 +101,7 @@ func MotoristaConn(encoder *json.Encoder, decoder *json.Decoder, user string) {
 						for _, t := range v.Trechos {
 							t.mu.Lock()
 							for _, rc := range t.ReservasAssociadasIDS {
-								h := blockchain.ItinerarioIDToBytes32(rc.ReservaID)
-								if rc.ReservaID == req.ID ||
-									strings.EqualFold("0x"+hex.EncodeToString(h[:]), req.ID) {
+								if rc.ReservaID == req.ID {
 									viagemAlvoID = vid
 									break
 								}
